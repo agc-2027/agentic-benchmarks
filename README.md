@@ -108,8 +108,10 @@ One run is one agent program with one model on one benchmark, with a unique run 
 Every run leaves one record: the tool calls and their errors, tokens, cost, the check verdict, and whether the agent touched a reference folder.
 Opening a reference counts as a failure.
 
-Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan.
-Not built yet: starting the agent programs (Claude Code, OpenCode, Codex), the command line, loading records into MLflow.
+An agent program is the command-line tool that drives a model. Each has one translator in `src/agentic_benchmarks/programs/`, which builds the command that starts it and reads what it printed.
+
+Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan, the Claude Code translator.
+Not built yet: the OpenCode and Codex translators, the runner and its command line, loading records into MLflow.
 
 ```bash
 pixi run test

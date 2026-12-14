@@ -1,0 +1,7 @@
+{"type":"system","subtype":"init","model":"model-a","mcp_servers":[{"name":"cms-af","status":"connected"},{"name":"other","status":"needs-auth"}]}
+{"type":"assistant","message":{"content":[{"type":"text","text":"I will list the folder."},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"answer.txt"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"mcp__cms-af__casa_start_server","input":{"image":"test"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":[{"type":"text","text":"spawn timed out"}]}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"The session did not start."}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"The session did not start.","num_turns":3,"duration_ms":4200,"total_cost_usd":0.0125,"usage":{"input_tokens":1200,"output_tokens":340,"cache_read_input_tokens":5000,"cache_creation_input_tokens":800}}
