@@ -18,6 +18,9 @@ from pathlib import Path
 NOT_AVAILABLE = -1.0
 # A name that could not be found.
 NAME_NOT_AVAILABLE = "not available"
+# Where the cost of a run comes from.
+COST_FROM_PROGRAM = "program"
+COST_FROM_PRICES = "price table"
 
 
 class Outcome(StrEnum):
@@ -48,6 +51,17 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class RequestUsage:
+    """The tokens of one request to the model. A run is many requests."""
+
+    input_tokens: int  # not read from the cache and not written to it
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int  # written to the cache and kept for a short time
+    long_cache_write_tokens: int  # written to the cache and kept for a long time
+
+
+@dataclass(frozen=True)
 class RunRecord:
     run_id: str
     benchmark: str  # code name
@@ -69,7 +83,10 @@ class RunRecord:
     mcp_servers: dict[str, str]  # connection status of each MCP server at the start, as the program reported it
     outcome: Outcome
     check: dict | None  # the JSON object of the CHECK line, None when the check did not run
-    cost_usd: float  # from the tokens and the price table, NOT_AVAILABLE when the model has no price
+    requests: tuple[RequestUsage, ...]  # the tokens of each request, empty when the program's record of them cannot be found
+    cost_usd: float  # the cost to use: the program's own figure when it gives one, else the one from the price table
+    cost_source: str  # where cost_usd comes from: COST_FROM_PROGRAM, COST_FROM_PRICES or NAME_NOT_AVAILABLE
+    priced_cost_usd: float  # each request priced from the price table; NOT_AVAILABLE without requests or without rates
     reported_cost_usd: float  # the agent program's own figure, NOT_AVAILABLE when it reports none
     reference_touched: tuple[str, ...]  # reference paths found in the tool calls
     agent_report: str  # the agent's final message
@@ -84,6 +101,7 @@ class RunRecord:
         stored = json.loads(path.read_text())
         stored["usage"] = Usage(**stored["usage"])
         stored["tool_calls"] = tuple(ToolCall(**call) for call in stored["tool_calls"])
+        stored["requests"] = tuple(RequestUsage(**request) for request in stored["requests"])
         stored["outcome"] = Outcome(stored["outcome"])
         stored["reference_touched"] = tuple(stored["reference_touched"])
         return cls(**stored)

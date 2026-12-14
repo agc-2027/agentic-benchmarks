@@ -162,6 +162,7 @@ def _parameters(record: RunRecord) -> dict[str, object]:
         "model_reported": record.model_reported,
         "effort": record.effort,
         "effort_requested": record.effort_requested,
+        "cost_source": record.cost_source,
         "where": record.where,
         "skills": record.skills,
     }
@@ -179,8 +180,10 @@ def _metrics(record: RunRecord) -> dict[str, float]:
         "tool_calls": len(record.tool_calls),
         "tool_errors": sum(1 for call in record.tool_calls if call.error is not None),
         "reference_paths_touched": len(record.reference_touched),
-        # NOT_AVAILABLE, which is -1, when there is no price for the model or the program reports no cost
+        "requests": len(record.requests),
+        # NOT_AVAILABLE, which is -1, when a cost cannot be had
         "cost_usd": record.cost_usd,
+        "priced_cost_usd": record.priced_cost_usd,
         "reported_cost_usd": record.reported_cost_usd,
     }
     return metrics

@@ -43,6 +43,7 @@ def self_check(program: AgentProgram, model: str, effort: str | None, folder: Pa
     tokens = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens + usage.cache_write_tokens
     effort_used = program.effort_used(lines)
     model = program.model_used(lines)
+    requests = program.requests_used(lines)
     message = output.final_message.strip().splitlines()[0] if output.final_message.strip() else ""
     shown = message if len(message) <= SHOWN_OF_MESSAGE else f"{message[:SHOWN_OF_MESSAGE]} ..."
     return [
@@ -62,6 +63,7 @@ def self_check(program: AgentProgram, model: str, effort: str | None, folder: Pa
             f"{usage.input_tokens} input, {usage.output_tokens} output, {usage.cache_read_tokens} read from cache" if tokens else "",
         ),
         Finding("effort used", effort_used != NAME_NOT_AVAILABLE, True, effort_used if effort_used != NAME_NOT_AVAILABLE else ""),
+        Finding("tokens of each request", bool(requests), False, f"{len(requests)} requests" if requests else ""),
         Finding(
             "cost reported by the program",
             output.reported_cost_usd != NOT_AVAILABLE,

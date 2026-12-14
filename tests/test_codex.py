@@ -13,7 +13,7 @@ import pytest
 
 from agentic_benchmarks.programs.base import PrintedLine, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.codex import Codex
-from agentic_benchmarks.record import ToolCall, Usage
+from agentic_benchmarks.record import RequestUsage, ToolCall, Usage
 
 CAPTURED = (Path(__file__).parent / "data" / "codex_exec.jsonl").read_text()
 
@@ -54,6 +54,22 @@ class TestCodexEffortUsed:
         )
         assert Codex(sessions=tmp_path / "sessions").effort_used(untimed(self.STARTED)) == "medium"
         assert Codex(sessions=tmp_path / "sessions").model_used(untimed(self.STARTED)) == "model-a"
+
+    def test_requests_are_the_token_counts_of_the_session_file_with_cached_input_kept_apart(self, tmp_path):
+        day = tmp_path / "sessions" / "2026" / "12" / "14"
+        day.mkdir(parents=True)
+        (day / "rollout-2026-12-14T20-26-07-01a2-thread.jsonl").write_text(
+            '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"cache_write_input_tokens":0,"output_tokens":50}}}}\n'
+            '{"type":"event_msg","payload":{"type":"token_count","info":null}}\n'
+            '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":1500,"cached_input_tokens":1000,"cache_write_input_tokens":20,"output_tokens":70}}}}\n'
+        )
+        assert Codex(sessions=tmp_path / "sessions").requests_used(untimed(self.STARTED)) == (
+            RequestUsage(input_tokens=200, output_tokens=50, cache_read_tokens=800, cache_write_tokens=0, long_cache_write_tokens=0),
+            RequestUsage(input_tokens=500, output_tokens=70, cache_read_tokens=1000, cache_write_tokens=20, long_cache_write_tokens=0),
+        )
+
+    def test_no_session_file_gives_no_requests(self, tmp_path):
+        assert Codex(sessions=tmp_path / "sessions").requests_used(untimed(self.STARTED)) == ()
 
     def test_session_files_are_looked_for_where_codex_keeps_them(self, tmp_path, monkeypatch):
         monkeypatch.delenv("CODEX_HOME", raising=False)

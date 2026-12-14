@@ -16,12 +16,12 @@ from pathlib import Path
 import pytest
 
 from agentic_benchmarks.catalogue import Benchmark
-from agentic_benchmarks.cost import Price
+from agentic_benchmarks.cost import Price, Rates
 from agentic_benchmarks.places import Place
 from agentic_benchmarks.plan import PlannedRun
 from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
 from agentic_benchmarks.programs.codex import Codex
-from agentic_benchmarks.record import Outcome, RunRecord, Usage
+from agentic_benchmarks.record import Outcome, RequestUsage, RunRecord, Usage
 from agentic_benchmarks.runner import RunSettings, run_one
 
 CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
@@ -80,7 +80,7 @@ def planned(tmp_path: Path) -> PlannedRun:
 @pytest.fixture
 def settings(tmp_path: Path) -> RunSettings:
     # Invented prices, in US dollars per million tokens.
-    prices = {"model-a": Price(input=2.0, output=10.0, cache_read=0.25, cache_write=3.0)}
+    prices = {"model-a": Price(Rates(input=2.0, output=10.0, cache_read=0.25, cache_write=3.0))}
     return RunSettings(runs_folder=tmp_path / "runs", timeout_seconds=20, prices=prices)
 
 
@@ -103,8 +103,8 @@ class TestRunOne:
         assert (record.effort, record.effort_requested) == ("not available", "high")
         assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, -1.0)
         assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
-        # 12158 * 2.0 + 292 * 10.0 + 22784 * 0.25 = 24316 + 2920 + 5696 = 32932 dollars per million tokens
-        assert record.cost_usd == pytest.approx(0.032932)
+        # the stand-in reports no cost and no tokens per request, so the run has no cost
+        assert (record.cost_usd, record.cost_source, record.priced_cost_usd, record.requests) == (-1.0, "not available", -1.0, ())
         assert [call.tool for call in record.tool_calls] == ["command_execution", "command_execution"]
         assert record.reference_touched == ()
         assert record.agent_report.startswith("Files in the folder:")
@@ -161,23 +161,55 @@ class TestRunOne:
         not_asked = run(dataclasses.replace(planned, effort=None), UsedMedium(script), settings, token="bbbbbbbb")
         assert (not_asked.effort, not_asked.effort_requested) == ("medium", None)
 
+    def test_cost_comes_from_the_price_table_when_the_program_reports_none(self, tmp_path, planned, settings):
+        class GivesRequests(StandIn):
+            def requests_used(self, lines):
+                return (
+                    RequestUsage(input_tokens=100_000, output_tokens=20_000, cache_read_tokens=400_000, cache_write_tokens=0, long_cache_write_tokens=0),
+                    RequestUsage(input_tokens=100_000, output_tokens=20_000, cache_read_tokens=400_000, cache_write_tokens=0, long_cache_write_tokens=0),
+                )
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, GivesRequests(script), settings)
+        # each request: 0.1 * 2.0 + 0.02 * 10.0 + 0.4 * 0.25 = 0.5 dollars
+        assert (record.cost_usd, record.cost_source) == (pytest.approx(1.0), "price table")
+        assert (record.priced_cost_usd, record.reported_cost_usd) == (pytest.approx(1.0), -1.0)
+        assert len(record.requests) == 2
+
+    def test_cost_the_program_reports_comes_first(self, tmp_path, planned, settings):
+        class ReportsItsCost(StandIn):
+            def requests_used(self, lines):
+                return (RequestUsage(input_tokens=100_000, output_tokens=20_000, cache_read_tokens=400_000, cache_write_tokens=0, long_cache_write_tokens=0),)
+
+            def read_output(self, lines):
+                return dataclasses.replace(super().read_output(lines), reported_cost_usd=0.75)
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, ReportsItsCost(script), settings)
+        assert (record.cost_usd, record.cost_source) == (0.75, "program")
+        assert (record.priced_cost_usd, record.reported_cost_usd) == (pytest.approx(0.5), 0.75)
+
     def test_price_is_looked_up_under_the_model_the_program_says_it_used(self, tmp_path, planned, settings):
         class UsedTheFullName(StandIn):
             def model_used(self, lines) -> str:
                 return "model-a-20261201"
 
+            def requests_used(self, lines):
+                return (RequestUsage(input_tokens=1_000_000, output_tokens=0, cache_read_tokens=0, cache_write_tokens=0, long_cache_write_tokens=0),)
+
         script = tmp_path / "stand_in.py"
         script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
-        # Invented prices, in US dollars per million tokens, only for the full name.
+        # An invented rate, in US dollars per million tokens, only for the full name.
         priced = RunSettings(
             runs_folder=settings.runs_folder,
             timeout_seconds=20,
-            prices={"model-a-20261201": Price(input=1.0, output=1.0, cache_read=1.0, cache_write=1.0)},
+            prices={"model-a-20261201": Price(Rates(input=7.0, output=1.0, cache_read=1.0))},
         )
         record = run(planned, UsedTheFullName(script), priced)
         assert (record.model, record.model_reported) == ("model-a", "model-a-20261201")
-        # 12158 + 292 + 22784 = 35234 tokens at 1 dollar per million
-        assert record.cost_usd == pytest.approx(0.035234)
+        assert record.cost_usd == pytest.approx(7.0)
 
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")
@@ -212,9 +244,15 @@ class TestRunOne:
         assert record.check is None
 
     def test_model_without_a_price_has_no_cost(self, tmp_path, planned, settings):
-        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        class GivesRequests(StandIn):
+            def requests_used(self, lines):
+                return (RequestUsage(input_tokens=100, output_tokens=20, cache_read_tokens=400, cache_write_tokens=0, long_cache_write_tokens=0),)
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
         unpriced = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=20, prices={})
-        assert run(planned, program, unpriced).cost_usd == -1.0
+        record = run(planned, GivesRequests(script), unpriced)
+        assert (record.cost_usd, record.cost_source, record.priced_cost_usd) == (-1.0, "not available", -1.0)
 
     def test_two_runs_do_not_share_a_folder(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")

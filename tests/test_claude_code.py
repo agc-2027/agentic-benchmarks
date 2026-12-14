@@ -12,7 +12,7 @@ import pytest
 
 from agentic_benchmarks.programs.base import PrintedLine, ProgramOutput, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.claude_code import ClaudeCode
-from agentic_benchmarks.record import ToolCall, Usage
+from agentic_benchmarks.record import RequestUsage, ToolCall, Usage
 
 STREAM = (Path(__file__).parent / "data" / "claude_code_stream.jsonl").read_text()
 
@@ -68,6 +68,25 @@ class TestClaudeCodeEffortUsed:
     def test_model_used_is_the_one_named_at_the_start_of_the_output(self):
         assert ClaudeCode().model_used(untimed(STREAM)) == "model-a"
         assert ClaudeCode().model_used(untimed("Error: not logged in")) == "not available"
+
+    def test_requests_are_the_assistant_messages_of_the_transcript_with_their_final_counts(self, tmp_path):
+        first = '"usage":{"input_tokens":2,"output_tokens":8,"cache_read_input_tokens":900,"cache_creation_input_tokens":60,"cache_creation":{"ephemeral_5m_input_tokens":10,"ephemeral_1h_input_tokens":50}}'
+        final = '"usage":{"input_tokens":2,"output_tokens":120,"cache_read_input_tokens":900,"cache_creation_input_tokens":60,"cache_creation":{"ephemeral_5m_input_tokens":10,"ephemeral_1h_input_tokens":50}}'
+        other = '"usage":{"input_tokens":3,"output_tokens":40,"cache_read_input_tokens":960,"cache_creation_input_tokens":0}'
+        projects = self.transcript(
+            tmp_path,
+            '{"type":"assistant","effort":"medium","message":{"id":"msg_1",' + first + "}}",
+            '{"type":"assistant","effort":"medium","message":{"id":"msg_1",' + final + "}}",
+            '{"type":"user","message":{}}',
+            '{"type":"assistant","effort":"medium","message":{"id":"msg_2",' + other + "}}",
+        )
+        assert ClaudeCode(projects=projects).requests_used(untimed(self.INIT)) == (
+            RequestUsage(input_tokens=2, output_tokens=120, cache_read_tokens=900, cache_write_tokens=10, long_cache_write_tokens=50),
+            RequestUsage(input_tokens=3, output_tokens=40, cache_read_tokens=960, cache_write_tokens=0, long_cache_write_tokens=0),
+        )
+
+    def test_no_transcript_gives_no_requests(self, tmp_path):
+        assert ClaudeCode(projects=tmp_path / "projects").requests_used(untimed(self.INIT)) == ()
 
     def test_no_transcript_gives_not_available(self, tmp_path):
         assert ClaudeCode(projects=tmp_path / "projects").effort_used(untimed(self.INIT)) == "not available"

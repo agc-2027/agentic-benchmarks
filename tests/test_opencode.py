@@ -14,7 +14,7 @@ import pytest
 
 from agentic_benchmarks.programs.base import PrintedLine, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.opencode import OpenCode
-from agentic_benchmarks.record import Usage
+from agentic_benchmarks.record import RequestUsage, Usage
 
 CAPTURED = (Path(__file__).parent / "data" / "opencode_run.jsonl").read_text()
 
@@ -61,6 +61,17 @@ class TestOpenCodeEffortUsed:
     def test_output_without_a_session_gives_not_available(self, tmp_path):
         export = self.exporter(tmp_path, '{"info": {"model": {"variant": "high"}}}')
         assert OpenCode(export=export).effort_used(untimed("Error: no provider")) == "not available"
+
+
+class TestOpenCodeRequestsUsed:
+    def test_each_finished_step_of_the_output_is_a_request(self):
+        assert OpenCode().requests_used(untimed(CAPTURED)) == (
+            RequestUsage(input_tokens=11077, output_tokens=69, cache_read_tokens=1792, cache_write_tokens=0, long_cache_write_tokens=0),
+            RequestUsage(input_tokens=199, output_tokens=182, cache_read_tokens=12928, cache_write_tokens=0, long_cache_write_tokens=0),
+        )
+
+    def test_output_without_steps_gives_no_requests(self):
+        assert OpenCode().requests_used(untimed("Error: no provider")) == ()
 
 
 class TestOpenCodeReadOutput:

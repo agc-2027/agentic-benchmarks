@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from mlflow.tracking import MlflowClient
 
-from agentic_benchmarks.record import Outcome, RunRecord, ToolCall, Usage
+from agentic_benchmarks.record import Outcome, RequestUsage, RunRecord, ToolCall, Usage
 from agentic_benchmarks.tracking import load_records, store_address
 
 
@@ -37,7 +37,13 @@ def record(run_id: str, benchmark: str, outcome: Outcome, cost: float) -> RunRec
         mcp_servers={"cms-af": "connected"},
         outcome=outcome,
         check={"passed": outcome == Outcome.PASSED},
-        cost_usd=cost,
+        requests=(
+            RequestUsage(input_tokens=700, output_tokens=200, cache_read_tokens=2000, cache_write_tokens=300, long_cache_write_tokens=500),
+            RequestUsage(input_tokens=500, output_tokens=140, cache_read_tokens=3000, cache_write_tokens=0, long_cache_write_tokens=0),
+        ),
+        cost_usd=0.02,
+        cost_source="program",
+        priced_cost_usd=cost,
         reported_cost_usd=0.02,
         reference_touched=(),
         agent_report="Done.",
@@ -90,6 +96,7 @@ class TestLoadRecords:
             "model_reported": "not available",
             "effort": "high",
             "effort_requested": "high",
+            "cost_source": "program",
             "where": "local",
             "skills": "True",
         }
@@ -104,7 +111,9 @@ class TestLoadRecords:
             "tool_calls": 2.0,
             "tool_errors": 1.0,
             "reference_paths_touched": 0.0,
-            "cost_usd": 0.05,
+            "requests": 2.0,
+            "cost_usd": 0.02,
+            "priced_cost_usd": 0.05,
             "reported_cost_usd": 0.02,
         }
         assert run.data.tags["outcome"] == "passed"
@@ -131,7 +140,7 @@ class TestLoadRecords:
         experiment = client.get_experiment_by_name("CMS_STAT_PYHF_1")
         (run,) = client.search_runs([experiment.experiment_id], "tags.run_id = '20261214T090607Z-bbbbbbbb'")
         assert run.data.metrics["passed"] == 0.0
-        assert run.data.metrics["cost_usd"] == -1.0
+        assert run.data.metrics["priced_cost_usd"] == -1.0
         assert run.data.tags["outcome"] == "failed_check"
 
     def test_record_prompt_and_output_are_attached(self, runs, tmp_path):

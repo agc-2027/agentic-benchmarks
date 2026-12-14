@@ -34,7 +34,7 @@ from agentic_benchmarks.programs.base import (
     beginning,
     json_events,
 )
-from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, RequestUsage, ToolCall, Usage
 
 MORE_STEPS_FOLLOW = "tool-calls"
 MILLISECONDS = 1000
@@ -57,6 +57,23 @@ class OpenCode(AgentProgram):
         """The variant of the model in OpenCode's export of the session."""
         variant = self._exported_model(lines).get("variant")
         return variant if isinstance(variant, str) else NAME_NOT_AVAILABLE
+
+    def requests_used(self, lines: Sequence[PrintedLine]) -> tuple[RequestUsage, ...]:
+        """The tokens of each request: every step_finish event of the output is one request."""
+        requests = []
+        for event, _ in json_events(lines):
+            if event["type"] == "step_finish":
+                tokens = event.get("part", {}).get("tokens", {})
+                requests.append(
+                    RequestUsage(
+                        input_tokens=tokens.get("input", 0),
+                        output_tokens=tokens.get("output", 0),
+                        cache_read_tokens=tokens.get("cache", {}).get("read", 0),
+                        cache_write_tokens=tokens.get("cache", {}).get("write", 0),
+                        long_cache_write_tokens=0,
+                    )
+                )
+        return tuple(requests)
 
     def _exported_model(self, lines: Sequence[PrintedLine]) -> dict:
         """What OpenCode's export of the session says about the model, empty when it cannot be had."""

@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, RequestUsage, ToolCall, Usage
 
 
 class UnreadableOutput(Exception):
@@ -83,6 +83,13 @@ class AgentProgram(ABC):
         Some programs name it in their output, others only in their own record of the session.
         """
         return NAME_NOT_AVAILABLE
+
+    def requests_used(self, lines: Sequence[PrintedLine]) -> tuple[RequestUsage, ...]:
+        """The tokens of each request to the model in the run that printed `lines`, empty when they cannot be found.
+
+        The cost of a run is worked out from these, since the price of a token depends on its request.
+        """
+        return ()
 
     def effort_used(self, lines: Sequence[PrintedLine]) -> str:
         """The effort the program used in the run that printed `lines`, NAME_NOT_AVAILABLE when it cannot be found.

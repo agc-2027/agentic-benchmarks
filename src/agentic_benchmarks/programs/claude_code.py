@@ -28,7 +28,7 @@ from agentic_benchmarks.programs.base import (
     json_events,
     untimed,
 )
-from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, RequestUsage, ToolCall, Usage
 
 # Granted on the command line: with nobody at the keyboard, a tool that needs approval is refused.
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Glob", "Grep")
@@ -56,14 +56,46 @@ class ClaudeCode(AgentProgram):
         The transcript is <projects>/<folder of the run>/<session id>.jsonl. Each assistant
         turn in it names its effort.
         """
+        for entry in self._assistant_turns(lines):
+            if isinstance(entry.get("effort"), str):
+                return entry["effort"]
+        return NAME_NOT_AVAILABLE
+
+    def requests_used(self, lines: Sequence[PrintedLine]) -> tuple[RequestUsage, ...]:
+        """The tokens of each request, from Claude Code's transcript of the session.
+
+        The output names the tokens of a request before the request has ended, so its
+        output tokens are too few there; the transcript has the final counts. A request
+        appears in the transcript once per piece of its answer, under the same message id.
+        """
+        by_message: dict[str, RequestUsage] = {}
+        for entry in self._assistant_turns(lines):
+            message = entry.get("message")
+            usage = message.get("usage") if isinstance(message, dict) else None
+            if not isinstance(usage, dict) or "id" not in message:
+                continue
+            written = usage.get("cache_creation") or {}
+            long_lived = written.get("ephemeral_1h_input_tokens", 0)
+            by_message[message["id"]] = RequestUsage(
+                input_tokens=usage.get("input_tokens", 0),
+                output_tokens=usage.get("output_tokens", 0),
+                cache_read_tokens=usage.get("cache_read_input_tokens", 0),
+                cache_write_tokens=usage.get("cache_creation_input_tokens", 0) - long_lived,
+                long_cache_write_tokens=long_lived,
+            )
+        return tuple(by_message.values())
+
+    def _assistant_turns(self, lines: Sequence[PrintedLine]) -> list[dict]:
+        """The assistant entries of Claude Code's transcript of the session, empty when it cannot be found."""
         sessions = [event.get("session_id") for event, _ in json_events(lines) if event.get("subtype") == "init"]
         if not sessions or not sessions[0]:
-            return NAME_NOT_AVAILABLE
-        for transcript in self.projects.glob(f"*/{sessions[0]}.jsonl"):
-            for entry, _ in json_events(untimed(transcript.read_text())):
-                if entry.get("type") == "assistant" and isinstance(entry.get("effort"), str):
-                    return entry["effort"]
-        return NAME_NOT_AVAILABLE
+            return []
+        return [
+            entry
+            for transcript in self.projects.glob(f"*/{sessions[0]}.jsonl")
+            for entry, _ in json_events(untimed(transcript.read_text()))
+            if entry.get("type") == "assistant"
+        ]
 
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]
