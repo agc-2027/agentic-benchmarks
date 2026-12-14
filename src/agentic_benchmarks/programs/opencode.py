@@ -33,9 +33,11 @@ class OpenCode(AgentProgram):
         if request.mcp_servers:
             # OpenCode takes its MCP servers from opencode.json in the project, not from the command line.
             raise NotImplementedError("runs with MCP servers are not supported for OpenCode")
+        # OpenCode takes the effort as a variant of the model: provider/model#variant.
+        model = request.model if request.effort is None else f"{request.model}#{request.effort}"
         return [
             "opencode", "run", "--format", "json", "--auto", "--archived",
-            "--model", request.model, request.prompt,
+            "--model", model, request.prompt,
         ]  # fmt: skip
 
     def read_output(self, stdout: str) -> ProgramOutput:

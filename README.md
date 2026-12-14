@@ -181,7 +181,7 @@ A run plan is a YAML file that stands for every combination of its entries:
 benchmarks: ["CMS_STAT_*", "CMS_HIST_COFFEA_1"]
 places: [local, coffea-casa]
 agents:
-  - {program: claude-code, model: <model>}
+  - {program: claude-code, model: <model>, effort: high}
   - {program: opencode, model: <provider/model>}
 skills: [true, false]
 repeats: 5
@@ -189,11 +189,21 @@ repeats: 5
 
 A benchmark is left out at a place it does not run at.
 
+`effort` is how hard the model should think. It is optional, and belongs to the agent like the program and the model: the same model at two efforts is two agents.
+It is given in the program's own words and passed on as it is. Without it the program's default is used, and the record says so.
+
+| Program | Effort is passed as | Levels |
+| --- | --- | --- |
+| `claude-code` | `--effort <level>` | low, medium, high, xhigh, max |
+| `codex` | the setting `model_reasoning_effort` | as Codex defines them for the model |
+| `opencode` | a variant of the model, `provider/model#<level>` | as the provider defines them for the model |
+
 ```bash
 pixi run bench list                                  # every benchmark: code name, status, places, title
 pixi run bench list "CMS_STAT_*" --place local
 pixi run bench run "CMS_STAT_*" --program claude-code --model <model> --repeats 5
 pixi run bench run CMS_STAT_PYHF_1 --program opencode --model <provider/model> --no-skills
+pixi run bench run CMS_STAT_PYHF_1 --program claude-code --model <model> --effort high
 pixi run bench run --plan <plan>.yaml
 ```
 

@@ -68,7 +68,9 @@ def run_one(
 
     prompt = build_prompt(rules, place, planned.benchmark, planned.prompt, identifier)
     (settings.runs_folder / f"{identifier}.prompt.md").write_text(prompt)
-    request = RunRequest(prompt=prompt, model=planned.model, skills=planned.skills, mcp_servers=place.mcp_servers)
+    request = RunRequest(
+        prompt=prompt, model=planned.model, skills=planned.skills, effort=planned.effort, mcp_servers=place.mcp_servers
+    )
 
     clock = time.monotonic()
     stdout, timed_out = _start(program.command(request), folder, settings.timeout_seconds)
@@ -98,6 +100,7 @@ def run_one(
         program_version=program_version,
         model=planned.model,
         model_reported=output.model,
+        effort=planned.effort,
         where=place.name,
         skills=planned.skills,
         started=started.isoformat(),

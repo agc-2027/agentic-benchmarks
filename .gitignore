@@ -43,3 +43,7 @@ venv/
 
 # What the suite writes when it runs benchmarks
 runs/
+
+# The MLflow store the suite fills from the run records
+mlflow/
+/mlflow.db

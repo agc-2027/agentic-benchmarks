@@ -54,7 +54,7 @@ class TestLoadPlan:
 benchmarks: ["CMS_STAT_*"]
 places: [local, unl]
 agents:
-  - {program: claude-code, model: model-a}
+  - {program: claude-code, model: model-a, effort: high}
   - {program: opencode, model: provider/model-b}
 skills: [true, false]
 repeats: 2
@@ -67,13 +67,13 @@ repeats: 2
         # COMBINE runs at 2 places and PYHF at 1: 3 x 2 agents x 2 skills settings x 2 repeats
         assert len(runs) == 24
         assert runs[0] == PlannedRun(
-            benchmark=COMBINE, place="local", program="claude-code", model="model-a", skills=True, prompt="prompt1", repeat=1
+            benchmark=COMBINE, place="local", program="claude-code", model="model-a", skills=True, effort="high", prompt="prompt1", repeat=1
         )
         assert runs[1] == PlannedRun(
-            benchmark=COMBINE, place="local", program="claude-code", model="model-a", skills=True, prompt="prompt1", repeat=2
+            benchmark=COMBINE, place="local", program="claude-code", model="model-a", skills=True, effort="high", prompt="prompt1", repeat=2
         )
         assert runs[-1] == PlannedRun(
-            benchmark=PYHF, place="local", program="opencode", model="provider/model-b", skills=False, prompt="prompt1", repeat=2
+            benchmark=PYHF, place="local", program="opencode", model="provider/model-b", skills=False, effort=None, prompt="prompt1", repeat=2
         )
         assert {(run.benchmark.code, run.place) for run in runs} == {
             ("CMS_STAT_COMBINE_1", "local"),
@@ -85,5 +85,5 @@ repeats: 2
         file = tmp_path / "plan.yaml"
         file.write_text("benchmarks: [STAT_JAX_1]\nplaces: [local]\nagents:\n  - {program: codex, model: model-c}\n")
         assert load_plan(file, ALL) == [
-            PlannedRun(benchmark=TOY, place="local", program="codex", model="model-c", skills=True, prompt="prompt1", repeat=1)
+            PlannedRun(benchmark=TOY, place="local", program="codex", model="model-c", skills=True, effort=None, prompt="prompt1", repeat=1)
         ]

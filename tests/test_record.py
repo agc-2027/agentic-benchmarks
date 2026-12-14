@@ -101,6 +101,7 @@ class TestRunRecord:
             program_version="1.2.3",
             model="model-a",
             model_reported="model-a-20261201",
+            effort="high",
             where="local",
             skills=False,
             started="2026-12-14T09:05:07+00:00",

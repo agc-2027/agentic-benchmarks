@@ -25,6 +25,7 @@ class RunRequest:
     prompt: str
     model: str
     skills: bool  # whether the agent may use skills
+    effort: str | None  # how hard the model should think, in the program's own words; None leaves the program's default
     mcp_servers: dict[str, str]  # the MCP servers of the run, name to address; the agent may call their tools without asking
 
 

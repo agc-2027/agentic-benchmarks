@@ -33,9 +33,10 @@ class Codex(AgentProgram):
         if request.mcp_servers:
             # Codex takes its MCP servers from config.toml, not from a file given on the command line.
             raise NotImplementedError("runs with MCP servers are not supported for Codex")
+        effort = ["--config", f"model_reasoning_effort={request.effort}"] if request.effort is not None else []
         return [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
-            "--config", NETWORK_IN_SANDBOX,
+            "--config", NETWORK_IN_SANDBOX, *effort,
             "--model", request.model, request.prompt,
         ]  # fmt: skip
 

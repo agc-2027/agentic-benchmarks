@@ -27,6 +27,8 @@ class ClaudeCode(AgentProgram):
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]
         command += ["--model", request.model]
+        if request.effort is not None:
+            command += ["--effort", request.effort]
         allowed = list(BUILT_IN_TOOLS)
         # Always strict, so the MCP servers of the person running the suite are not part of the run.
         servers = {name: {"type": "http", "url": url} for name, url in request.mcp_servers.items()}
