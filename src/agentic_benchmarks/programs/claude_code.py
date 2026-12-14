@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 
-from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput, json_events
 from agentic_benchmarks.record import ToolCall, Usage
 
 # Granted on the command line: with nobody at the keyboard, a tool that needs approval is refused.
@@ -37,7 +37,7 @@ class ClaudeCode(AgentProgram):
         return [*command, "--allowedTools", *allowed]
 
     def read_output(self, stdout: str) -> ProgramOutput:
-        events = _events(stdout)
+        events = json_events(stdout)
         if not events:
             raise UnreadableOutput(f"no stream-json events in the output of {self.name}: {stdout[:200]!r}")
 
@@ -87,18 +87,6 @@ class ClaudeCode(AgentProgram):
             reported_cost_usd=reported_cost,
             mcp_servers=mcp_servers,
         )
-
-
-def _events(stdout: str) -> list[dict]:
-    events = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict) and "type" in event:
-            events.append(event)
-    return events
 
 
 def _content(event: dict) -> list[dict]:

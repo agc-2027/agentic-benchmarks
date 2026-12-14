@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 
-from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput, json_events
 from agentic_benchmarks.record import ToolCall, Usage
 
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
@@ -36,7 +36,7 @@ class Codex(AgentProgram):
         ]  # fmt: skip
 
     def read_output(self, stdout: str) -> ProgramOutput:
-        events = _events(stdout)
+        events = json_events(stdout)
         if not events:
             raise UnreadableOutput(f"no JSON events in the output of {self.name}: {stdout[:200]!r}")
 
@@ -77,18 +77,6 @@ class Codex(AgentProgram):
             reported_cost_usd=None,
             mcp_servers={},
         )
-
-
-def _events(stdout: str) -> list[dict]:
-    events = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict) and "type" in event:
-            events.append(event)
-    return events
 
 
 def _tool_call(item: dict) -> ToolCall:

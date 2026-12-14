@@ -8,6 +8,7 @@ output into the same ProgramOutput. Nothing outside this package knows program d
 
 from __future__ import annotations
 
+import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,3 +52,16 @@ class AgentProgram(ABC):
     @abstractmethod
     def read_output(self, stdout: str) -> ProgramOutput:
         """Turn what the program printed into a ProgramOutput. Raises UnreadableOutput."""
+
+
+def json_events(stdout: str) -> list[dict]:
+    """The JSON objects with a "type", one per line, in what a program printed. Other lines are skipped."""
+    events = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and "type" in event:
+            events.append(event)
+    return events

@@ -1,0 +1,63 @@
+"""Unit tests for the OpenCode translator.
+
+tests/data/opencode_run.jsonl is the captured output of one `opencode run --format json`
+run with OpenCode v2.3.2 and a free model, with the user name and folder replaced.
+The prompt asked for a folder listing and for reading a file that does not exist.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from agentic_benchmarks.programs.base import RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.opencode import OpenCode
+from agentic_benchmarks.record import Usage
+
+CAPTURED = (Path(__file__).parent / "data" / "opencode_run.jsonl").read_text()
+
+
+class TestOpenCodeCommand:
+    def test_local_run(self):
+        request = RunRequest(prompt="Fit the model.", model="provider/model-a", skills=True, mcp_config=None, mcp_servers=())
+        assert OpenCode().command(request) == [
+            "opencode", "run", "--format", "json", "--auto", "--archived",
+            "--model", "provider/model-a", "Fit the model.",
+        ]  # fmt: skip
+
+    def test_run_with_mcp_servers_is_not_supported(self):
+        request = RunRequest(prompt="x", model="provider/model-a", skills=True, mcp_config=Path("/run/mcp.json"), mcp_servers=("cms-af",))
+        with pytest.raises(NotImplementedError, match="MCP servers"):
+            OpenCode().command(request)
+
+
+class TestOpenCodeReadOutput:
+    def test_captured_run(self):
+        output = OpenCode().read_output(CAPTURED)
+        assert output.finished is True
+        assert output.final_message.startswith("Here's what happened.")
+        assert output.final_message.endswith("look for it by name elsewhere?")
+        assert output.model is None
+        assert output.reported_cost_usd == 0.0
+        assert output.mcp_servers == {}
+        # two steps: 11077 + 199 input, 69 + 182 output, 1792 + 12928 read from the cache
+        assert output.usage == Usage(input_tokens=11276, output_tokens=251, cache_read_tokens=14720, cache_write_tokens=0, turns=2)
+
+        failed, listed = output.tool_calls
+        assert (failed.server, failed.tool, failed.arguments) == (None, "shell", '{"command": "cat missing.txt"}')
+        assert failed.error == "exit code 1: cat: missing.txt: No such file or directory\n"
+        assert failed.duration_seconds == pytest.approx(0.091)
+        assert (listed.tool, listed.arguments, listed.error) == ("shell", '{"command": "ls -la"}', None)
+
+    def test_run_cut_off_after_the_first_step(self):
+        cut_off = "\n".join(CAPTURED.splitlines()[:4])
+        output = OpenCode().read_output(cut_off)
+        assert output.finished is False
+        assert output.final_message == ""
+        assert output.usage == Usage(input_tokens=11077, output_tokens=69, cache_read_tokens=1792, cache_write_tokens=0, turns=1)
+        assert len(output.tool_calls) == 2
+
+    def test_output_that_is_not_events_is_rejected(self):
+        with pytest.raises(UnreadableOutput, match="no JSON events"):
+            OpenCode().read_output("Error: no provider\n")
