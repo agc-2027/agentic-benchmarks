@@ -253,7 +253,15 @@ pixi run mlflow-ui           # browse them at http://127.0.0.1:5000
 | attached files | the record, the prompt, and what the agent program printed |
 | a trace | the same run as a timeline: one step per tool call, at the time it happened, with failed calls marked |
 
-A cost that is not available is -1, in the record and in MLflow: `cost_usd` when the model has no entry in `prices.yaml`, `reported_cost_usd` when the agent program reports none, as with Codex.
+A run has two costs, both in US dollars:
+
+| Cost | Is | Is -1 when |
+| --- | --- | --- |
+| `cost_usd` | the tokens of the run times the rates in [`prices.yaml`](prices.yaml) | the model is not in the table, or the run used a kind of token the table has no rate for |
+| `reported_cost_usd` | what the agent program itself reports | the program reports none, as Codex |
+
+`cost_usd` is an estimate at list prices, the same for every program, so it is the one to compare runs with. It is not what a subscription or a free plan was charged, and it can be below what a provider would bill: the table holds base rates, without the higher rates for large requests and for long-lived cache writes.
+The table lists a model under the name the agent program reports, which the suite reads from the program's output or from its record of the session.
 The times in a trace are measured: the suite notes when each line of the agent program's output arrives. A number that is not available is -1, never a guess: the duration of a call that did not finish, or the start of a call in a record made without timing. A run with a call whose start is not available gets no trace.
 The store is the folder `mlflow/`. Loading is safe to repeat: a record is loaded once.
 

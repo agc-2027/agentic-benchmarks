@@ -161,6 +161,24 @@ class TestRunOne:
         not_asked = run(dataclasses.replace(planned, effort=None), UsedMedium(script), settings, token="bbbbbbbb")
         assert (not_asked.effort, not_asked.effort_requested) == ("medium", None)
 
+    def test_price_is_looked_up_under_the_model_the_program_says_it_used(self, tmp_path, planned, settings):
+        class UsedTheFullName(StandIn):
+            def model_used(self, lines) -> str:
+                return "model-a-20261201"
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        # Invented prices, in US dollars per million tokens, only for the full name.
+        priced = RunSettings(
+            runs_folder=settings.runs_folder,
+            timeout_seconds=20,
+            prices={"model-a-20261201": Price(input=1.0, output=1.0, cache_read=1.0, cache_write=1.0)},
+        )
+        record = run(planned, UsedTheFullName(script), priced)
+        assert (record.model, record.model_reported) == ("model-a", "model-a-20261201")
+        # 12158 + 292 + 22784 = 35234 tokens at 1 dollar per million
+        assert record.cost_usd == pytest.approx(0.035234)
+
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")
         record = run(planned, program, settings)

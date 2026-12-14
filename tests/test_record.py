@@ -32,6 +32,18 @@ class TestCost:
     def test_no_tokens_cost_nothing(self):
         assert cost_usd(Usage(0, 0, 0, 0, 0), self.PRICE) == 0.0
 
+    def test_kind_of_token_without_a_price_makes_the_cost_not_available_only_if_it_was_used(self):
+        no_cache_write = Price(input=2.0, output=10.0, cache_read=0.25)
+        assert cost_usd(USAGE, no_cache_write) == -1.0
+        without = Usage(input_tokens=1_000_000, output_tokens=200_000, cache_read_tokens=4_000_000, cache_write_tokens=0, turns=12)
+        # 1.0 * 2.0 + 0.2 * 10.0 + 4.0 * 0.25 = 5.0
+        assert cost_usd(without, no_cache_write) == pytest.approx(5.0)
+
+    def test_price_table_may_leave_a_kind_of_token_out(self, tmp_path: Path):
+        table = tmp_path / "prices.yaml"
+        table.write_text("models:\n  model-free: {input: 0, output: 0, cache_read: 0}\n")
+        assert load_prices(table) == {"model-free": Price(input=0, output=0, cache_read=0, cache_write=-1.0)}
+
     def test_prices_are_read_per_model(self, tmp_path: Path):
         table = tmp_path / "prices.yaml"
         table.write_text("models:\n  model-a: {input: 2.0, output: 10.0, cache_read: 0.25, cache_write: 3.0}\n")

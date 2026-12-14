@@ -91,8 +91,9 @@ def run_one(
     ran_to_the_end = not timed_out and unreadable is None
     check = _check(planned.benchmark.folder / CHECK_SCRIPT, folder) if ran_to_the_end else None
     touched = reference_paths_touched(output.tool_calls)
+    # The price table lists a model under the name the program reports, which can be fuller than the name asked for.
     model_reported = program.model_used(lines)
-    price = settings.prices.get(planned.model)
+    price = settings.prices.get(model_reported, settings.prices.get(planned.model))
 
     record = RunRecord(
         run_id=identifier,
