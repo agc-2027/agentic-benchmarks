@@ -19,7 +19,7 @@ STREAM = (Path(__file__).parent / "data" / "claude_code_stream.jsonl").read_text
 
 class TestClaudeCodeCommand:
     def test_local_run_with_skills(self):
-        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_servers={})
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort=None, mcp_servers={})
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Fit the model.", "--output-format", "stream-json", "--verbose",
             "--model", "model-a",
@@ -29,7 +29,7 @@ class TestClaudeCodeCommand:
 
     def test_facility_run_without_skills(self):
         request = RunRequest(
-            prompt="Start a session.", model="model-b", skills=False, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"}
+            prompt="Start a session.", model="model-b", skills=False, effort=None, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"}
         )
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Start a session.", "--output-format", "stream-json", "--verbose",
@@ -39,6 +39,12 @@ class TestClaudeCodeCommand:
             "--disable-slash-commands",
             "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep", "mcp__cms-af",
         ]  # fmt: skip
+
+
+    def test_effort_is_passed_on(self):
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort="high", mcp_servers={})
+        command = ClaudeCode().command(request)
+        assert command[command.index("--model") : command.index("--mcp-config")] == ["--model", "model-a", "--effort", "high"]
 
 
 class TestClaudeCodeReadOutput:

@@ -1,7 +1,7 @@
 """Command line of the suite.
 
     agentic-benchmarks list [PATTERN ...] [--place PLACE]
-    agentic-benchmarks run PATTERN ... --program PROGRAM --model MODEL [--place PLACE] [--repeats N] [--no-skills]
+    agentic-benchmarks run PATTERN ... --program PROGRAM --model MODEL [--effort EFFORT] [--place PLACE] [--repeats N] [--no-skills]
     agentic-benchmarks run --plan PLAN.yaml
 
 A pattern is a code name with * for any part, or "all". Runs go to the runs/ folder of the repository.
@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
     running.add_argument("--plan", type=Path, help="a run plan; replaces the patterns and the options below it")
     running.add_argument("--program", help=f"agent program: {', '.join(programs)}")
     running.add_argument("--model")
+    running.add_argument("--effort", help="how hard the model should think, in the program's own words (default: the program's)")
     running.add_argument("--place", default="local")
     running.add_argument("--repeats", type=int, default=1)
     running.add_argument("--no-skills", action="store_true", help="the agent may not use skills")
@@ -77,7 +78,7 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
         if not (args.patterns and args.program and args.model):
             raise SystemExit("run needs a plan, or patterns with --program and --model")
         planned = [
-            PlannedRun(benchmark, args.place, args.program, args.model, not args.no_skills, "prompt1", repeat)
+            PlannedRun(benchmark, args.place, args.program, args.model, not args.no_skills, args.effort, "prompt1", repeat)
             for benchmark in select(benchmarks, args.patterns, args.place)
             for repeat in range(1, args.repeats + 1)
         ]

@@ -51,6 +51,7 @@ class RunRecord:
     program_version: str
     model: str  # the model that was asked for
     model_reported: str | None  # the model the agent program says it used, None when it does not say
+    effort: str | None  # the effort setting that was asked for, None when the program's default was used
     where: str  # "local" or the name of a facility
     skills: bool  # whether the agent could use skills
     started: str  # ISO 8601, UTC

@@ -5,7 +5,7 @@ A plan is a YAML file:
     benchmarks: ["CMS_STAT_*", "CMS_HIST_COFFEA_1"]    code name patterns
     places: [local, coffea-casa]
     agents:
-      - {program: claude-code, model: <model>}
+      - {program: claude-code, model: <model>, effort: high}     effort is optional
       - {program: opencode, model: <provider/model>}
     skills: [true, false]      optional, default [true]
     prompts: [prompt1]         optional, default [prompt1]
@@ -33,6 +33,7 @@ class PlannedRun:
     program: str
     model: str
     skills: bool
+    effort: str | None  # None leaves the agent program's default
     prompt: str
     repeat: int  # counts from 1
 
@@ -57,6 +58,7 @@ def load_plan(path: Path, benchmarks: Iterable[Benchmark]) -> list[PlannedRun]:
                                     program=agent["program"],
                                     model=agent["model"],
                                     skills=skills,
+                                    effort=agent.get("effort"),
                                     prompt=prompt,
                                     repeat=repeat,
                                 )

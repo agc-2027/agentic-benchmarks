@@ -20,16 +20,24 @@ CAPTURED = (Path(__file__).parent / "data" / "opencode_run.jsonl").read_text()
 
 class TestOpenCodeCommand:
     def test_local_run(self):
-        request = RunRequest(prompt="Fit the model.", model="provider/model-a", skills=True, mcp_servers={})
+        request = RunRequest(prompt="Fit the model.", model="provider/model-a", skills=True, effort=None, mcp_servers={})
         assert OpenCode().command(request) == [
             "opencode", "run", "--format", "json", "--auto", "--archived",
             "--model", "provider/model-a", "Fit the model.",
         ]  # fmt: skip
 
     def test_run_with_mcp_servers_is_not_supported(self):
-        request = RunRequest(prompt="x", model="provider/model-a", skills=True, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
+        request = RunRequest(prompt="x", model="provider/model-a", skills=True, effort=None, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
         with pytest.raises(NotImplementedError, match="MCP servers"):
             OpenCode().command(request)
+
+
+    def test_effort_is_the_variant_of_the_model(self):
+        request = RunRequest(prompt="Fit the model.", model="provider/model-a", skills=True, effort="high", mcp_servers={})
+        assert OpenCode().command(request) == [
+            "opencode", "run", "--format", "json", "--auto", "--archived",
+            "--model", "provider/model-a#high", "Fit the model.",
+        ]  # fmt: skip
 
 
 class TestOpenCodeReadOutput:

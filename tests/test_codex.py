@@ -20,7 +20,7 @@ CAPTURED = (Path(__file__).parent / "data" / "codex_exec.jsonl").read_text()
 
 class TestCodexCommand:
     def test_local_run(self):
-        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_servers={})
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort=None, mcp_servers={})
         assert Codex().command(request) == [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
             "--config", "sandbox_workspace_write.network_access=true",
@@ -28,9 +28,19 @@ class TestCodexCommand:
         ]  # fmt: skip
 
     def test_run_with_mcp_servers_is_not_supported(self):
-        request = RunRequest(prompt="x", model="model-a", skills=True, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
+        request = RunRequest(prompt="x", model="model-a", skills=True, effort=None, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
         with pytest.raises(NotImplementedError, match="MCP servers"):
             Codex().command(request)
+
+
+    def test_effort_is_passed_on(self):
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort="high", mcp_servers={})
+        assert Codex().command(request) == [
+            "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "--config", "sandbox_workspace_write.network_access=true",
+            "--config", "model_reasoning_effort=high",
+            "--model", "model-a", "Fit the model.",
+        ]  # fmt: skip
 
 
 class TestCodexReadOutput:

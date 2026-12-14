@@ -135,6 +135,14 @@ class TestRun:
         assert lines[-1] == "4 runs: 4 passed"
         assert sorted(RunRecord.read(path).skills for path in (root / "runs").glob("*.json")) == [False, False, True, True]
 
+    def test_effort_reaches_the_record(self, root, capsys):
+        main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--effort", "low"],
+            programs={"stand-in": StandIn("4")},
+        )
+        (path,) = (root / "runs").glob("*.json")
+        assert RunRecord.read(path).effort == "low"
+
     def test_unknown_program_is_refused(self, root, capsys):
         with pytest.raises(SystemExit, match="unknown program 'nope'"):
             main(["--root", str(root), "run", "STAT_JAX_1", "--program", "nope", "--model", "model-a"], programs={})
