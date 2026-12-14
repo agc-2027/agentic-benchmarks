@@ -7,6 +7,7 @@ Next to that folder the runner keeps the prompt, the raw output of the program a
     <runs>/<run id>/                what the agent wrote
     <runs>/<run id>.prompt.md       the prompt it was given
     <runs>/<run id>.output.jsonl    what the program printed
+    <runs>/<run id>.times.txt       when each of those lines arrived, in seconds since the program started, one per line
     <runs>/<run id>.json            the run record
 
 After the program ends, the runner starts check.py of the benchmark with `--run <folder>`
@@ -20,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,16 +30,16 @@ from pathlib import Path
 from agentic_benchmarks.cost import Price, cost_usd
 from agentic_benchmarks.places import Place
 from agentic_benchmarks.plan import PlannedRun
-from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import AgentProgram, PrintedLine, ProgramOutput, RunRequest, UnreadableOutput
 from agentic_benchmarks.prompt import build_prompt
-from agentic_benchmarks.record import Outcome, RunRecord, Usage, run_id
+from agentic_benchmarks.record import NOT_AVAILABLE, Outcome, RunRecord, Usage, run_id
 from agentic_benchmarks.reference_scan import reference_paths_touched
 
 CHECK_SCRIPT = "check.py"
 INPUTS_FOLDER = "inputs"
 CHECK_LINE = re.compile(r"^CHECK (\{.*\})\s*$", re.MULTILINE)
 NOTHING_READ = ProgramOutput(
-    finished=False, final_message="", model=None, usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=None, mcp_servers={}
+    finished=False, final_message="", model=None, usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=NOT_AVAILABLE, mcp_servers={}
 )
 
 
@@ -73,15 +75,16 @@ def run_one(
     )
 
     clock = time.monotonic()
-    stdout, timed_out = _start(program.command(request), folder, settings.timeout_seconds)
+    lines, timed_out = _start(program.command(request), folder, settings.timeout_seconds)
     duration = time.monotonic() - clock
-    (settings.runs_folder / f"{identifier}.output.jsonl").write_text(stdout)
+    (settings.runs_folder / f"{identifier}.output.jsonl").write_text("".join(f"{line.text}\n" for line in lines))
+    (settings.runs_folder / f"{identifier}.times.txt").write_text("".join(f"{line.seconds}\n" for line in lines))
 
     unreadable = None
     output = NOTHING_READ
-    if not timed_out or stdout:
+    if not timed_out or lines:
         try:
-            output = program.read_output(stdout)
+            output = program.read_output(lines)
         except UnreadableOutput as error:
             unreadable = str(error)
 
@@ -110,7 +113,7 @@ def run_one(
         mcp_servers=output.mcp_servers,
         outcome=_outcome(timed_out, unreadable, touched, check),
         check=check,
-        cost_usd=cost_usd(output.usage, price) if price is not None else None,
+        cost_usd=cost_usd(output.usage, price) if price is not None else NOT_AVAILABLE,
         reported_cost_usd=output.reported_cost_usd,
         reference_touched=touched,
         agent_report=unreadable if unreadable is not None else output.final_message,
@@ -119,16 +122,30 @@ def run_one(
     return record
 
 
-def _start(command: list[str], folder: Path, timeout_seconds: int) -> tuple[str, bool]:
-    """What the program printed, and whether it was stopped at the time limit."""
+def _start(command: list[str], folder: Path, timeout_seconds: int) -> tuple[list[PrintedLine], bool]:
+    """The lines the program printed, each with the time it arrived, and whether the program was stopped at the time limit.
+
+    The output is read while the program runs, so that the arrival time of a line says when
+    the program did what the line reports.
+    """
+    stopped = threading.Event()
+
+    def stop() -> None:
+        stopped.set()
+        process.kill()
+
+    start = time.monotonic()
+    process = subprocess.Popen(
+        command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+    )
+    limit = threading.Timer(timeout_seconds, stop)
+    limit.start()
     try:
-        done = subprocess.run(
-            command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout_seconds
-        )
-    except subprocess.TimeoutExpired as stopped:
-        printed = stopped.stdout or ""
-        return (printed.decode(errors="replace") if isinstance(printed, bytes) else printed), True
-    return done.stdout, False
+        lines = [PrintedLine(text.rstrip("\n"), round(time.monotonic() - start, 3)) for text in process.stdout]
+        process.wait()
+    finally:
+        limit.cancel()
+    return lines, stopped.is_set()
 
 
 def _check(script: Path, folder: Path) -> dict | None:

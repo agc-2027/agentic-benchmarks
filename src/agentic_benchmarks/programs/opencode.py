@@ -18,8 +18,18 @@ from __future__ import annotations
 
 import json
 
-from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput, json_events
-from agentic_benchmarks.record import ToolCall, Usage
+from collections.abc import Sequence
+
+from agentic_benchmarks.programs.base import (
+    AgentProgram,
+    PrintedLine,
+    ProgramOutput,
+    RunRequest,
+    UnreadableOutput,
+    beginning,
+    json_events,
+)
+from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
 
 MORE_STEPS_FOLLOW = "tool-calls"
 MILLISECONDS = 1000
@@ -40,29 +50,29 @@ class OpenCode(AgentProgram):
             "--model", model, request.prompt,
         ]  # fmt: skip
 
-    def read_output(self, stdout: str) -> ProgramOutput:
-        events = json_events(stdout)
+    def read_output(self, lines: Sequence[PrintedLine]) -> ProgramOutput:
+        events = json_events(lines)
         if not events:
-            raise UnreadableOutput(f"no JSON events in the output of {self.name}: {stdout[:200]!r}")
+            raise UnreadableOutput(f"no JSON events in the output of {self.name}: {beginning(lines)!r}")
 
         tool_calls: list[ToolCall] = []
         texts: dict[str, str] = {}  # text parts by id, in the order they first appeared
         steps = 0
         last_reason = None
-        cost = None
+        cost = NOT_AVAILABLE
         input_tokens = output_tokens = cache_read = cache_write = 0
 
-        for event in events:
+        for event, arrived in events:
             kind = event["type"]
             part = event.get("part", {})
             if kind == "tool_use":
-                tool_calls.append(_tool_call(part))
+                tool_calls.append(_tool_call(part, arrived))
             elif kind == "text":
                 texts[part["id"]] = texts.get(part["id"], "") + part["text"]
             elif kind == "step_finish":
                 steps += 1
                 last_reason = part.get("reason")
-                cost = (cost or 0.0) + part.get("cost", 0.0)
+                cost = (0.0 if cost == NOT_AVAILABLE else cost) + part.get("cost", 0.0)
                 tokens = part.get("tokens", {})
                 input_tokens += tokens.get("input", 0)
                 output_tokens += tokens.get("output", 0)
@@ -88,7 +98,8 @@ class OpenCode(AgentProgram):
         )
 
 
-def _tool_call(part: dict) -> ToolCall:
+def _tool_call(part: dict, arrived: float) -> ToolCall:
+    """A call is printed when it has ended, with its own start and end time, so it began `duration` before it arrived."""
     state = part["state"]
     error = None
     exit_code = state.get("metadata", {}).get("metadata", {}).get("exit", 0)
@@ -97,11 +108,13 @@ def _tool_call(part: dict) -> ToolCall:
     elif exit_code != 0:
         error = f"exit code {exit_code}: {state.get('output', '')}"
     time = state.get("time", {})
-    duration = (time["end"] - time["start"]) / MILLISECONDS if "start" in time and "end" in time else None
+    duration = (time["end"] - time["start"]) / MILLISECONDS if "start" in time and "end" in time else NOT_AVAILABLE
+    timed = arrived != NOT_AVAILABLE and duration != NOT_AVAILABLE
     return ToolCall(
         server=None,
         tool=part["tool"],
         arguments=json.dumps(state.get("input", {})),
+        started_seconds=arrived - duration if timed else NOT_AVAILABLE,
         duration_seconds=duration,
         error=error,
     )

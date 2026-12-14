@@ -3,6 +3,7 @@
     agentic-benchmarks list [PATTERN ...] [--place PLACE]
     agentic-benchmarks run PATTERN ... --program PROGRAM --model MODEL [--effort EFFORT] [--place PLACE] [--repeats N] [--no-skills]
     agentic-benchmarks run --plan PLAN.yaml
+    agentic-benchmarks mlflow
 
 A pattern is a code name with * for any part, or "all". Runs go to the runs/ folder of the repository.
 The exit code of `run` is 0 only when every run passed.
@@ -29,9 +30,11 @@ from agentic_benchmarks.prompt import PromptError
 from agentic_benchmarks.record import Outcome
 from agentic_benchmarks.runner import RunSettings, run_one
 from agentic_benchmarks.selection import SelectionError, select
+from agentic_benchmarks.tracking import load_records, store_address
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
 RUNS_FOLDER = "runs"
+MLFLOW_FOLDER = "mlflow"
 DEFAULT_TIMEOUT_SECONDS = 3600
 
 
@@ -55,7 +58,14 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
     running.add_argument("--no-skills", action="store_true", help="the agent may not use skills")
     running.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS, help="seconds one agent may run")
 
+    commands.add_parser("mlflow", help="load the run records into the MLflow store")
+
     args = parser.parse_args(argv)
+    if args.command == "mlflow":
+        store = args.root / MLFLOW_FOLDER
+        print(f"{load_records(args.root / RUNS_FOLDER, store)} records loaded into {store}")
+        print(f"to browse them: mlflow ui --backend-store-uri {store_address(store)}")
+        return 0
     try:
         benchmarks = discover(args.root)
         if args.command == "list":

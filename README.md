@@ -38,6 +38,7 @@ codes.yaml       the codes of stages and areas, for the code names
 prices.yaml      token prices, for the cost of a run
 src/, tests/     the suite that runs the benchmarks
 runs/            what the suite writes when it runs; not kept in git
+mlflow/          the MLflow store filled from the run records; not kept in git
 ```
 
 - The **experiment** is `cms` or `atlas`. `common` holds benchmarks tied to no experiment, such as a fit to a toy model.
@@ -130,6 +131,7 @@ A run leaves four things in the runs folder:
 <run id>/                what the agent wrote
 <run id>.prompt.md       the prompt it was given
 <run id>.output.jsonl    what the agent program printed
+<run id>.times.txt       when each of those lines arrived, in seconds since the program started
 <run id>.json            the run record
 ```
 
@@ -155,6 +157,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `selection` | chooses benchmarks by code name pattern |
 | `plan` | reads a run plan and lists every run it stands for |
 | `runner` | runs one benchmark once: run folder, prompt, agent program with a time limit, check, record |
+| `tracking` | loads the run records into MLflow |
 | `cli` | the command line |
 
 Runs with MCP servers work with Claude Code only.
@@ -208,6 +211,29 @@ pixi run bench run --plan <plan>.yaml
 ```
 
 The programs are `claude-code`, `codex` and `opencode`. Runs go to `runs/`. `run` exits with 0 only when every run passed.
+
+## Comparing runs
+
+The run records are the source of truth. MLflow shows them as tables and plots.
+
+```bash
+pixi run bench mlflow        # load the records in runs/ that the store does not hold
+pixi run mlflow-ui           # browse them at http://127.0.0.1:5000
+```
+
+| In MLflow | Is |
+| --- | --- |
+| an experiment | one benchmark, named by its code name |
+| a run | one run record, named `<code name> · <program> · <model> · <effort> · <place> · <random part of the run ID>`, with the effort only when the run asked for one; the run ID is its tag `run_id` |
+| parameters | the setup: program and its version, model, effort asked for, place, skills, prompt, repeat, benchmark version |
+| metrics | the results: passed (1 or 0), duration, tokens by kind, model steps, tool calls, tool errors, cost |
+| the tag `outcome` | passed, failed_check, looked_at_reference, timed_out or harness_error |
+| attached files | the record, the prompt, and what the agent program printed |
+| a trace | the same run as a timeline: one step per tool call, at the time it happened, with failed calls marked |
+
+A cost that is not available is -1, in the record and in MLflow: `cost_usd` when the model has no entry in `prices.yaml`, `reported_cost_usd` when the agent program reports none, as with Codex.
+The times in a trace are measured: the suite notes when each line of the agent program's output arrives. A number that is not available is -1, never a guess: the duration of a call that did not finish, or the start of a call in a record made without timing. A run with a call whose start is not available gets no trace.
+The store is the folder `mlflow/`. Loading is safe to repeat: a record is loaded once.
 
 ## Adding a benchmark
 

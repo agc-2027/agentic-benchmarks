@@ -11,13 +11,34 @@ from __future__ import annotations
 import json
 import subprocess
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from agentic_benchmarks.record import ToolCall, Usage
+from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
 
 
 class UnreadableOutput(Exception):
     """The program printed something that is not its documented output format."""
+
+
+@dataclass(frozen=True)
+class PrintedLine:
+    """One line an agent program printed."""
+
+    text: str
+    seconds: float  # when it arrived, in seconds since the program started; NOT_AVAILABLE when that was not measured
+
+
+def untimed(stdout: str) -> tuple[PrintedLine, ...]:
+    """The lines of saved output whose arrival times are not known."""
+    return tuple(PrintedLine(text, NOT_AVAILABLE) for text in stdout.splitlines())
+
+
+def elapsed(start: float, end: float) -> float:
+    """Seconds from `start` to `end`, NOT_AVAILABLE when either is not known."""
+    if start == NOT_AVAILABLE or end == NOT_AVAILABLE:
+        return NOT_AVAILABLE
+    return end - start
 
 
 @dataclass(frozen=True)
@@ -36,7 +57,7 @@ class ProgramOutput:
     model: str | None  # the model the program says it used
     usage: Usage
     tool_calls: tuple[ToolCall, ...]
-    reported_cost_usd: float | None  # the program's own figure, None when it reports none
+    reported_cost_usd: float  # the program's own figure, NOT_AVAILABLE when it reports none
     mcp_servers: dict[str, str]  # connection status of each MCP server at the start
 
 
@@ -51,8 +72,11 @@ class AgentProgram(ABC):
         """The command line that starts the program for one run, with nobody at the keyboard."""
 
     @abstractmethod
-    def read_output(self, stdout: str) -> ProgramOutput:
-        """Turn what the program printed into a ProgramOutput. Raises UnreadableOutput."""
+    def read_output(self, lines: Sequence[PrintedLine]) -> ProgramOutput:
+        """Turn what the program printed into a ProgramOutput. Raises UnreadableOutput.
+
+        The arrival times of the lines give the start and the duration of each tool call.
+        """
 
     def version(self) -> str:
         """The first line of what `<executable> --version` prints."""
@@ -60,14 +84,19 @@ class AgentProgram(ABC):
         return printed.strip().splitlines()[0]
 
 
-def json_events(stdout: str) -> list[dict]:
-    """The JSON objects with a "type", one per line, in what a program printed. Other lines are skipped."""
+def json_events(lines: Sequence[PrintedLine]) -> list[tuple[dict, float]]:
+    """The JSON objects with a "type" among the printed lines, each with its arrival time. Other lines are skipped."""
     events = []
-    for line in stdout.splitlines():
+    for line in lines:
         try:
-            event = json.loads(line)
+            event = json.loads(line.text)
         except json.JSONDecodeError:
             continue
         if isinstance(event, dict) and "type" in event:
-            events.append(event)
+            events.append((event, line.seconds))
     return events
+
+
+def beginning(lines: Sequence[PrintedLine]) -> str:
+    """The start of what was printed, for an error message."""
+    return "\n".join(line.text for line in lines)[:200]

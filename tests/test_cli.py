@@ -38,8 +38,8 @@ class StandIn(AgentProgram):
         script = f"import pathlib\nprint(pathlib.Path({str(CAPTURED)!r}).read_text())\npathlib.Path('answer.txt').write_text({self.answer!r})\n"
         return [sys.executable, "-c", script]
 
-    def read_output(self, stdout: str) -> ProgramOutput:
-        return Codex().read_output(stdout)
+    def read_output(self, lines) -> ProgramOutput:
+        return Codex().read_output(lines)
 
     def version(self) -> str:
         return "9.9.9"
@@ -142,6 +142,14 @@ class TestRun:
         )
         (path,) = (root / "runs").glob("*.json")
         assert RunRecord.read(path).effort == "low"
+
+    def test_mlflow_loads_the_records_of_the_runs_folder_once(self, root, capsys):
+        main(["--root", str(root), "run", "*STAT_*", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": StandIn("4")})
+        capsys.readouterr()
+        assert main(["--root", str(root), "mlflow"]) == 0
+        assert capsys.readouterr().out.splitlines()[0] == f"2 records loaded into {root / 'mlflow'}"
+        assert main(["--root", str(root), "mlflow"]) == 0
+        assert capsys.readouterr().out.splitlines()[0] == f"0 records loaded into {root / 'mlflow'}"
 
     def test_unknown_program_is_refused(self, root, capsys):
         with pytest.raises(SystemExit, match="unknown program 'nope'"):

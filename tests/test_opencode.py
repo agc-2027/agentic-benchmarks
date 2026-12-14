@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_benchmarks.programs.base import RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import PrintedLine, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.opencode import OpenCode
 from agentic_benchmarks.record import Usage
 
@@ -42,7 +42,7 @@ class TestOpenCodeCommand:
 
 class TestOpenCodeReadOutput:
     def test_captured_run(self):
-        output = OpenCode().read_output(CAPTURED)
+        output = OpenCode().read_output(untimed(CAPTURED))
         assert output.finished is True
         assert output.final_message.startswith("Here's what happened.")
         assert output.final_message.endswith("look for it by name elsewhere?")
@@ -56,16 +56,27 @@ class TestOpenCodeReadOutput:
         assert (failed.server, failed.tool, failed.arguments) == (None, "shell", '{"command": "cat missing.txt"}')
         assert failed.error == "exit code 1: cat: missing.txt: No such file or directory\n"
         assert failed.duration_seconds == pytest.approx(0.091)
+        assert failed.started_seconds == -1.0
         assert (listed.tool, listed.arguments, listed.error) == ("shell", '{"command": "ls -la"}', None)
+
+    def test_arrival_time_and_reported_duration_give_the_start_of_a_call(self):
+        # the seven lines arrive 2 seconds apart, the first at 1 second; a call is printed when it ends
+        lines = tuple(PrintedLine(text, 1.0 + 2.0 * i) for i, text in enumerate(CAPTURED.splitlines()))
+        failed, listed = OpenCode().read_output(lines).tool_calls
+        # printed on line 2 (3 s) after running for 0.091 s
+        assert failed.started_seconds == pytest.approx(2.909)
+        # printed on line 3 (5 s) after running for 0.098 s
+        assert listed.started_seconds == pytest.approx(4.902)
 
     def test_run_cut_off_after_the_first_step(self):
         cut_off = "\n".join(CAPTURED.splitlines()[:4])
-        output = OpenCode().read_output(cut_off)
+        output = OpenCode().read_output(untimed(cut_off))
         assert output.finished is False
         assert output.final_message == ""
+        assert output.reported_cost_usd == 0.0
         assert output.usage == Usage(input_tokens=11077, output_tokens=69, cache_read_tokens=1792, cache_write_tokens=0, turns=1)
         assert len(output.tool_calls) == 2
 
     def test_output_that_is_not_events_is_rejected(self):
         with pytest.raises(UnreadableOutput, match="no JSON events"):
-            OpenCode().read_output("Error: no provider\n")
+            OpenCode().read_output(untimed("Error: no provider\n"))
