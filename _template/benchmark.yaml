@@ -1,0 +1,9 @@
+# Code name, read off the path: EXPERIMENT_STAGE_AREA_NUMBER (no experiment part under common/)
+code: CMS_STAT_JAX_1
+title: One sentence saying what the agent achieves
+# draft | validated | runnable
+status: draft
+# Goes up whenever the prompts, the reference or the check change
+version: 1
+# What the agent needs to reach: MCP servers, facility services, data
+services: []

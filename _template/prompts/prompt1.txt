@@ -1,0 +1,1 @@
+The question, worded as a person would ask it. Add prompt2.txt, prompt3.txt for other wordings of the same question.
