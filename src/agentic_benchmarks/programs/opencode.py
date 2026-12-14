@@ -29,7 +29,7 @@ class OpenCode(AgentProgram):
     name = "opencode"
 
     def command(self, request: RunRequest) -> list[str]:
-        if request.mcp_config is not None:
+        if request.mcp_servers:
             # OpenCode takes its MCP servers from opencode.json in the project, not from the command line.
             raise NotImplementedError("runs with MCP servers are not supported for OpenCode")
         return [

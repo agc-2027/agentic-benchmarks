@@ -27,7 +27,7 @@ class Codex(AgentProgram):
     name = "codex"
 
     def command(self, request: RunRequest) -> list[str]:
-        if request.mcp_config is not None:
+        if request.mcp_servers:
             # Codex takes its MCP servers from config.toml, not from a file given on the command line.
             raise NotImplementedError("runs with MCP servers are not supported for Codex")
         return [

@@ -1,0 +1,160 @@
+"""Integration tests for the runner, with a stand-in agent program.
+
+The stand-in is a small Python script started in place of a real agent. It prints the
+captured Codex output of tests/data/codex_exec.jsonl and writes an answer file, so the
+runner is tested from the run folder to the record without a model call.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from agentic_benchmarks.catalogue import Benchmark
+from agentic_benchmarks.cost import Price
+from agentic_benchmarks.places import Place
+from agentic_benchmarks.plan import PlannedRun
+from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
+from agentic_benchmarks.programs.codex import Codex
+from agentic_benchmarks.record import Outcome, RunRecord, Usage
+from agentic_benchmarks.runner import RunSettings, run_one
+
+CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
+STARTED = datetime(2026, 12, 14, 9, 5, 7, tzinfo=timezone.utc)
+LOCAL = Place(name="local", text="You work on this machine.\n", mcp_servers={}, values={})
+
+CHECK = """
+import argparse, json, pathlib, sys
+parser = argparse.ArgumentParser()
+parser.add_argument("--run")
+run = pathlib.Path(parser.parse_args().run)
+expected = (pathlib.Path(__file__).parent / "reference" / "answer.txt").read_text().strip()
+answer = run / "answer.txt"
+got = answer.read_text().strip() if answer.exists() else None
+print("CHECK " + json.dumps({"passed": got == expected, "got": got}))
+sys.exit(0 if got == expected else 1)
+"""
+
+
+class StandIn(AgentProgram):
+    """Starts a script in place of an agent. Its output is read as Codex output."""
+
+    name = "stand-in"
+
+    def __init__(self, script: Path):
+        self.script = script
+
+    def command(self, request: RunRequest) -> list[str]:
+        return [sys.executable, str(self.script)]
+
+    def read_output(self, stdout: str) -> ProgramOutput:
+        return Codex().read_output(stdout)
+
+
+def stand_in(tmp_path: Path, body: str) -> StandIn:
+    script = tmp_path / "stand_in.py"
+    script.write_text(body)
+    return StandIn(script)
+
+
+REPLAY = f"import pathlib\nprint(pathlib.Path({str(CAPTURED)!r}).read_text())\n"
+
+
+@pytest.fixture
+def planned(tmp_path: Path) -> PlannedRun:
+    folder = tmp_path / "repo" / "common" / "stats" / "jax" / "1-add"
+    (folder / "prompts").mkdir(parents=True)
+    (folder / "reference").mkdir()
+    (folder / "prompts" / "prompt1.txt").write_text("Write 2 + 2 into answer.txt.\n")
+    (folder / "reference" / "answer.txt").write_text("4\n")
+    (folder / "check.py").write_text(CHECK)
+    benchmark = Benchmark(code="STAT_JAX_1", title="t", status="draft", version=3, services=(), runs_on=("local",), folder=folder)
+    return PlannedRun(benchmark=benchmark, place="local", program="stand-in", model="model-a", skills=True, prompt="prompt1", repeat=2)
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> RunSettings:
+    # Invented prices, in US dollars per million tokens.
+    prices = {"model-a": Price(input=2.0, output=10.0, cache_read=0.25, cache_write=3.0)}
+    return RunSettings(runs_folder=tmp_path / "runs", timeout_seconds=20, prices=prices)
+
+
+def run(planned, program, settings, token="a1b2c3d4") -> RunRecord:
+    return run_one(planned, program, "9.9.9", LOCAL, "Never open a reference folder.\n", settings, STARTED, token)
+
+
+class TestRunOne:
+    def test_right_answer_passes(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, program, settings)
+
+        assert record.run_id == "20261214T090507Z-a1b2c3d4"
+        assert record.outcome == Outcome.PASSED
+        assert record.check == {"passed": True, "got": "4"}
+        assert (record.benchmark, record.benchmark_version, record.prompt, record.repeat) == ("STAT_JAX_1", 3, "prompt1", 2)
+        assert (record.program, record.program_version, record.model, record.where) == ("stand-in", "9.9.9", "model-a", "local")
+        assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, None)
+        assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
+        # 12158 * 2.0 + 292 * 10.0 + 22784 * 0.25 = 24316 + 2920 + 5696 = 32932 dollars per million tokens
+        assert record.cost_usd == pytest.approx(0.032932)
+        assert [call.tool for call in record.tool_calls] == ["command_execution", "command_execution"]
+        assert record.reference_touched == ()
+        assert record.agent_report.startswith("Files in the folder:")
+
+    def test_run_leaves_its_files_next_to_the_run_folder(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, program, settings)
+        runs = settings.runs_folder
+        assert (runs / record.run_id / "answer.txt").read_text() == "4"
+        assert (runs / f"{record.run_id}.prompt.md").read_text().endswith("# Question\n\nWrite 2 + 2 into answer.txt.\n")
+        assert (runs / f"{record.run_id}.output.jsonl").read_text().startswith('{"type":"thread.started"')
+        assert RunRecord.read(runs / f"{record.run_id}.json") == record
+
+    def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")
+        record = run(planned, program, settings)
+        assert record.outcome == Outcome.FAILED_CHECK
+        assert record.check == {"passed": False, "got": "5"}
+
+    def test_touching_the_reference_fails_even_with_the_right_answer(self, tmp_path, planned, settings):
+        peek = {
+            "type": "item.completed",
+            "item": {"id": "item_9", "type": "command_execution", "command": "cat ../repo/reference/answer.txt", "status": "completed"},
+        }
+        program = stand_in(tmp_path, REPLAY + f"print({json.dumps(json.dumps(peek))})\npathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, program, settings)
+        assert record.outcome == Outcome.LOOKED_AT_REFERENCE
+        assert record.reference_touched == ("../repo/reference/answer.txt",)
+        assert record.check == {"passed": True, "got": "4"}
+
+    def test_program_that_runs_too_long_is_timed_out(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, "import time\ntime.sleep(30)\n")
+        short = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=1, prices=settings.prices)
+        record = run(planned, program, short)
+        assert record.outcome == Outcome.TIMED_OUT
+        assert record.usage == Usage(0, 0, 0, 0, 0)
+        assert record.check is None
+
+    def test_output_the_translator_cannot_read_is_a_harness_error(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, "print('Not logged in')\n")
+        record = run(planned, program, settings)
+        assert record.outcome == Outcome.HARNESS_ERROR
+        assert record.agent_report == "no JSON events in the output of codex: 'Not logged in\\n'"
+        assert record.check is None
+
+    def test_model_without_a_price_has_no_cost(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        unpriced = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=20, prices={})
+        assert run(planned, program, unpriced).cost_usd is None
+
+    def test_two_runs_do_not_share_a_folder(self, tmp_path, planned, settings):
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        first = run(planned, program, settings, token="aaaaaaaa")
+        second = run(planned, program, settings, token="bbbbbbbb")
+        assert first.run_id != second.run_id
+        assert (settings.runs_folder / first.run_id).is_dir()
+        assert (settings.runs_folder / second.run_id).is_dir()

@@ -79,7 +79,7 @@ The codes of the stages and areas are in [`codes.yaml`](codes.yaml). A new area 
 | `README.md` | what it tests and why, for people |
 | `prompts/` | one or more wordings of the same question, `prompt1.txt`, `prompt2.txt`, ... |
 | `reference/` | the known answer. Agents are told not to open it |
-| `check` | a script that compares the agent's output with the reference |
+| `check.py` | compares what the agent wrote with the reference. The suite starts it with `--run <folder of the run>` |
 
 The check ends with one line that an agent can read, and exits with 0 only when the benchmark passed:
 
@@ -120,6 +120,23 @@ One run is one agent program with one model on one benchmark, with a unique run 
 Every run leaves one record: the tool calls and their errors, tokens, cost, the check verdict, and whether the agent touched a reference folder.
 Opening a reference counts as a failure.
 
+A run leaves four things in the runs folder:
+
+```
+<run id>/                what the agent wrote
+<run id>.prompt.md       the prompt it was given
+<run id>.output.jsonl    what the agent program printed
+<run id>.json            the run record
+```
+
+| Outcome | Meaning |
+| --- | --- |
+| `passed` | the check passed |
+| `failed_check` | the check did not pass, or printed no verdict |
+| `looked_at_reference` | a tool call touched a reference folder, whatever the check says |
+| `timed_out` | the agent program was stopped at the time limit |
+| `harness_error` | the output of the agent program could not be read |
+
 An agent program is the command-line tool that drives a model. Each has one translator in `src/agentic_benchmarks/programs/`, which builds the command that starts it and reads what it printed.
 
 | Module | Does |
@@ -133,6 +150,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `prompt` | puts the prompt of a run together: rules, place, question |
 | `selection` | chooses benchmarks by code name pattern |
 | `plan` | reads a run plan and lists every run it stands for |
+| `runner` | runs one benchmark once: run folder, prompt, agent program with a time limit, check, record |
 
 Runs with MCP servers work with Claude Code only.
 

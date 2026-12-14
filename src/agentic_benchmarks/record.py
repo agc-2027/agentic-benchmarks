@@ -17,7 +17,6 @@ from pathlib import Path
 class Outcome(StrEnum):
     PASSED = "passed"
     FAILED_CHECK = "failed_check"
-    STOPPED_MISSING_SERVICE = "stopped_missing_service"
     LOOKED_AT_REFERENCE = "looked_at_reference"
     TIMED_OUT = "timed_out"
     HARNESS_ERROR = "harness_error"
@@ -52,13 +51,16 @@ class RunRecord:
     program_version: str
     model: str
     where: str  # "local" or the name of a facility
+    skills: bool  # whether the agent could use skills
     started: str  # ISO 8601, UTC
     duration_seconds: float
     usage: Usage
     tool_calls: tuple[ToolCall, ...]
+    mcp_servers: dict[str, str]  # connection status of each MCP server at the start, as the program reported it
     outcome: Outcome
     check: dict | None  # the JSON object of the CHECK line, None when the check did not run
-    cost_usd: float | None  # None when the model has no entry in the price table
+    cost_usd: float | None  # from the tokens and the price table, None when the model has no price
+    reported_cost_usd: float | None  # the agent program's own figure, None when it reports none
     reference_touched: tuple[str, ...]  # reference paths found in the tool calls
     agent_report: str  # the agent's final message
 

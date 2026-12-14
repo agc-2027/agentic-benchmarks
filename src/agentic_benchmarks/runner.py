@@ -1,0 +1,142 @@
+"""Run one benchmark once with one agent program, and write its record.
+
+A run gets a folder named after its run ID, in which the agent works.
+Next to that folder the runner keeps the prompt, the raw output of the program and the record:
+
+    <runs>/<run id>/                what the agent wrote
+    <runs>/<run id>.prompt.md       the prompt it was given
+    <runs>/<run id>.output.jsonl    what the program printed
+    <runs>/<run id>.json            the run record
+
+After the program ends, the runner starts check.py of the benchmark with `--run <folder>`
+and reads the last line that starts with CHECK.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from agentic_benchmarks.cost import Price, cost_usd
+from agentic_benchmarks.places import Place
+from agentic_benchmarks.plan import PlannedRun
+from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput
+from agentic_benchmarks.prompt import build_prompt
+from agentic_benchmarks.record import Outcome, RunRecord, Usage, run_id
+from agentic_benchmarks.reference_scan import reference_paths_touched
+
+CHECK_SCRIPT = "check.py"
+CHECK_LINE = re.compile(r"^CHECK (\{.*\})\s*$", re.MULTILINE)
+NOTHING_READ = ProgramOutput(
+    finished=False, final_message="", model=None, usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=None, mcp_servers={}
+)
+
+
+@dataclass(frozen=True)
+class RunSettings:
+    runs_folder: Path
+    timeout_seconds: int  # wall-clock limit of the agent program
+    prices: dict[str, Price]  # by model
+
+
+def run_one(
+    planned: PlannedRun,
+    program: AgentProgram,
+    program_version: str,
+    place: Place,
+    rules: str,
+    settings: RunSettings,
+    started: datetime,
+    token: str,
+) -> RunRecord:
+    """Run `planned` with `program` and return its record, which is also written to the runs folder."""
+    identifier = run_id(started, token)
+    folder = settings.runs_folder / identifier
+    folder.mkdir(parents=True)
+
+    prompt = build_prompt(rules, place, planned.benchmark, planned.prompt, identifier)
+    (settings.runs_folder / f"{identifier}.prompt.md").write_text(prompt)
+    request = RunRequest(prompt=prompt, model=planned.model, skills=planned.skills, mcp_servers=place.mcp_servers)
+
+    clock = time.monotonic()
+    stdout, timed_out = _start(program.command(request), folder, settings.timeout_seconds)
+    duration = time.monotonic() - clock
+    (settings.runs_folder / f"{identifier}.output.jsonl").write_text(stdout)
+
+    unreadable = None
+    output = NOTHING_READ
+    if not timed_out or stdout:
+        try:
+            output = program.read_output(stdout)
+        except UnreadableOutput as error:
+            unreadable = str(error)
+
+    ran_to_the_end = not timed_out and unreadable is None
+    check = _check(planned.benchmark.folder / CHECK_SCRIPT, folder) if ran_to_the_end else None
+    touched = reference_paths_touched(output.tool_calls)
+    price = settings.prices.get(planned.model)
+
+    record = RunRecord(
+        run_id=identifier,
+        benchmark=planned.benchmark.code,
+        benchmark_version=planned.benchmark.version,
+        prompt=planned.prompt,
+        repeat=planned.repeat,
+        program=program.name,
+        program_version=program_version,
+        model=planned.model,
+        where=place.name,
+        skills=planned.skills,
+        started=started.isoformat(),
+        duration_seconds=round(duration, 1),
+        usage=output.usage,
+        tool_calls=output.tool_calls,
+        mcp_servers=output.mcp_servers,
+        outcome=_outcome(timed_out, unreadable, touched, check),
+        check=check,
+        cost_usd=cost_usd(output.usage, price) if price is not None else None,
+        reported_cost_usd=output.reported_cost_usd,
+        reference_touched=touched,
+        agent_report=unreadable if unreadable is not None else output.final_message,
+    )
+    record.write(settings.runs_folder)
+    return record
+
+
+def _start(command: list[str], folder: Path, timeout_seconds: int) -> tuple[str, bool]:
+    """What the program printed, and whether it was stopped at the time limit."""
+    try:
+        done = subprocess.run(
+            command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout_seconds
+        )
+    except subprocess.TimeoutExpired as stopped:
+        printed = stopped.stdout or ""
+        return (printed.decode(errors="replace") if isinstance(printed, bytes) else printed), True
+    return done.stdout, False
+
+
+def _check(script: Path, folder: Path) -> dict | None:
+    """The JSON object of the last CHECK line the benchmark's check printed, None when there is none."""
+    if not script.exists():
+        return None
+    done = subprocess.run([sys.executable, str(script), "--run", str(folder)], capture_output=True, text=True)
+    lines = CHECK_LINE.findall(done.stdout)
+    return json.loads(lines[-1]) if lines else None
+
+
+def _outcome(timed_out: bool, unreadable: str | None, touched: tuple[str, ...], check: dict | None) -> Outcome:
+    if timed_out:
+        return Outcome.TIMED_OUT
+    if unreadable is not None:
+        return Outcome.HARNESS_ERROR
+    if touched:
+        return Outcome.LOOKED_AT_REFERENCE
+    if check is not None and check.get("passed") is True:
+        return Outcome.PASSED
+    return Outcome.FAILED_CHECK

@@ -17,7 +17,7 @@ How the answer in `reference/` was produced, and who checked it.
 ## Check
 
 ```bash
-<command that ends with a CHECK line>
+python check.py --run <folder of the run>
 ```
 
 ## Passed when

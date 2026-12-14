@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from pathlib import Path
 
 from agentic_benchmarks.record import ToolCall, Usage
 
@@ -25,8 +24,7 @@ class RunRequest:
     prompt: str
     model: str
     skills: bool  # whether the agent may use skills
-    mcp_config: Path | None  # file describing the MCP servers of the run, None for a run with none
-    mcp_servers: tuple[str, ...]  # names of those servers, whose tools the agent may call without asking
+    mcp_servers: dict[str, str]  # the MCP servers of the run, name to address; the agent may call their tools without asking
 
 
 @dataclass(frozen=True)

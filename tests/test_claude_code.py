@@ -19,7 +19,7 @@ STREAM = (Path(__file__).parent / "data" / "claude_code_stream.jsonl").read_text
 
 class TestClaudeCodeCommand:
     def test_local_run_with_skills(self):
-        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_config=None, mcp_servers=())
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_servers={})
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Fit the model.", "--output-format", "stream-json", "--verbose",
             "--model", "model-a",
@@ -28,12 +28,13 @@ class TestClaudeCodeCommand:
 
     def test_facility_run_without_skills(self):
         request = RunRequest(
-            prompt="Start a session.", model="model-b", skills=False, mcp_config=Path("/run/mcp.json"), mcp_servers=("cms-af",)
+            prompt="Start a session.", model="model-b", skills=False, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"}
         )
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Start a session.", "--output-format", "stream-json", "--verbose",
             "--model", "model-b",
-            "--mcp-config", "/run/mcp.json", "--strict-mcp-config",
+            "--mcp-config", '{"mcpServers": {"cms-af": {"type": "http", "url": "https://gateway.example.org/mcp/"}}}',
+            "--strict-mcp-config",
             "--disable-slash-commands",
             "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep", "mcp__cms-af",
         ]  # fmt: skip

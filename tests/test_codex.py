@@ -20,14 +20,14 @@ CAPTURED = (Path(__file__).parent / "data" / "codex_exec.jsonl").read_text()
 
 class TestCodexCommand:
     def test_local_run(self):
-        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_config=None, mcp_servers=())
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_servers={})
         assert Codex().command(request) == [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
             "--model", "model-a", "Fit the model.",
         ]  # fmt: skip
 
     def test_run_with_mcp_servers_is_not_supported(self):
-        request = RunRequest(prompt="x", model="model-a", skills=True, mcp_config=Path("/run/mcp.json"), mcp_servers=("cms-af",))
+        request = RunRequest(prompt="x", model="model-a", skills=True, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
         with pytest.raises(NotImplementedError, match="MCP servers"):
             Codex().command(request)
 

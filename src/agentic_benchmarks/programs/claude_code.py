@@ -27,8 +27,9 @@ class ClaudeCode(AgentProgram):
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]
         command += ["--model", request.model]
         allowed = list(BUILT_IN_TOOLS)
-        if request.mcp_config is not None:
-            command += ["--mcp-config", str(request.mcp_config), "--strict-mcp-config"]
+        if request.mcp_servers:
+            servers = {name: {"type": "http", "url": url} for name, url in request.mcp_servers.items()}
+            command += ["--mcp-config", json.dumps({"mcpServers": servers}), "--strict-mcp-config"]
         if request.skills:
             allowed.append("Skill")
         else:
