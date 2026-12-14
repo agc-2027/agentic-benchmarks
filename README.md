@@ -30,6 +30,8 @@ atlas/
 common/
   stats/         cabinetry-pyhf/  jax/
 checks/          comparison scripts shared by the benchmarks
+places/          one file per place a benchmark can run at
+rules.md         the rules every agent works under
 _template/       the files of one benchmark, to copy
 codes.yaml       the codes of stages and areas, for the code names
 prices.yaml      token prices, for the cost of a run
@@ -97,9 +99,19 @@ The `version` in `benchmark.yaml` goes up whenever the prompts, the reference or
 
 ## Where a benchmark runs
 
-`runs_on` in `benchmark.yaml` lists the places a benchmark can run: `local` for a laptop with nothing else, or the name of a facility, such as `coffea-casa`.
-A benchmark that works in both lists both.
-The prompts hold only the question. Where the agent works, and the rules it works under, are added by the suite when it starts a run, so one question is not written once per place.
+`runs_on` in `benchmark.yaml` lists the places a benchmark can run: `local` for a laptop with nothing else, or the name of a facility.
+Each place is one file, `places/<name>.yaml`, with three things: how the agent works there, in words for the agent; the MCP servers that exist there; and named values, such as where the data is or which tools look up datasets.
+
+One question runs at several places. It is written once, with `{name}` placeholders that the place fills in:
+
+```
+prompts/prompt1.txt     Find the datasets for this analysis with {dataset_lookup}.
+places/local.yaml       dataset_lookup: rucio-mcp, running on this machine
+places/<facility>.yaml  dataset_lookup: the Rucio tools of the facility's gateway
+```
+
+The suite gives the agent the rules in [`rules.md`](rules.md), then the text of the place, then the question.
+A benchmark can add a short note for one place, in `places/<place>.md` of its own folder. It cannot ask a different question at a different place: results under one code name answer one question.
 
 ## The suite
 
@@ -117,12 +129,42 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `cost` | the token cost of a run, from `prices.yaml` |
 | `reference_scan` | finds tool calls that touched a reference folder |
 | `programs` | the translators for Claude Code, Codex and OpenCode |
+| `places` | reads the places |
+| `prompt` | puts the prompt of a run together: rules, place, question |
+| `selection` | chooses benchmarks by code name pattern |
+| `plan` | reads a run plan and lists every run it stands for |
 
 Runs with MCP servers work with Claude Code only.
 
 ```bash
 pixi run test
 ```
+
+## Choosing what to run
+
+Code names form a hierarchy, so a pattern picks a group:
+
+| Pattern | Benchmarks |
+| --- | --- |
+| `CMS_STAT_PYHF_1` | one |
+| `CMS_STAT_*` | the CMS statistics benchmarks |
+| `*STAT_*` | statistics, for every experiment and for none |
+| `CMS_*` | everything for CMS |
+| `all` | everything |
+
+A run plan is a YAML file that stands for every combination of its entries:
+
+```yaml
+benchmarks: ["CMS_STAT_*", "CMS_HIST_COFFEA_1"]
+places: [local, coffea-casa]
+agents:
+  - {program: claude-code, model: <model>}
+  - {program: opencode, model: <provider/model>}
+skills: [true, false]
+repeats: 5
+```
+
+A benchmark is left out at a place it does not run at.
 
 ## Adding a benchmark
 
