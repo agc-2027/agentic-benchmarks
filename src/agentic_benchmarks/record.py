@@ -14,6 +14,10 @@ from enum import StrEnum
 from pathlib import Path
 
 
+# A number that could not be measured or was not reported.
+NOT_AVAILABLE = -1.0
+
+
 class Outcome(StrEnum):
     PASSED = "passed"
     FAILED_CHECK = "failed_check"
@@ -27,7 +31,8 @@ class ToolCall:
     server: str | None  # MCP server the tool belongs to, None for a tool of the agent program itself
     tool: str
     arguments: str  # as JSON text
-    duration_seconds: float | None
+    started_seconds: float  # when the call began, in seconds since the agent program started; NOT_AVAILABLE if unknown
+    duration_seconds: float  # how long the call took; NOT_AVAILABLE if unknown or if the call never finished
     error: str | None  # None when the call succeeded
 
 
@@ -61,8 +66,8 @@ class RunRecord:
     mcp_servers: dict[str, str]  # connection status of each MCP server at the start, as the program reported it
     outcome: Outcome
     check: dict | None  # the JSON object of the CHECK line, None when the check did not run
-    cost_usd: float | None  # from the tokens and the price table, None when the model has no price
-    reported_cost_usd: float | None  # the agent program's own figure, None when it reports none
+    cost_usd: float  # from the tokens and the price table, NOT_AVAILABLE when the model has no price
+    reported_cost_usd: float  # the agent program's own figure, NOT_AVAILABLE when it reports none
     reference_touched: tuple[str, ...]  # reference paths found in the tool calls
     agent_report: str  # the agent's final message
 

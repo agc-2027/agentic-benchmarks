@@ -51,8 +51,8 @@ class StandIn(AgentProgram):
     def command(self, request: RunRequest) -> list[str]:
         return [sys.executable, str(self.script)]
 
-    def read_output(self, stdout: str) -> ProgramOutput:
-        return Codex().read_output(stdout)
+    def read_output(self, lines) -> ProgramOutput:
+        return Codex().read_output(lines)
 
 
 def stand_in(tmp_path: Path, body: str) -> StandIn:
@@ -99,7 +99,7 @@ class TestRunOne:
         assert (record.program, record.program_version, record.model, record.where) == ("stand-in", "9.9.9", "model-a", "local")
         assert record.model_reported is None
         assert record.effort == "high"
-        assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, None)
+        assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, -1.0)
         assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
         # 12158 * 2.0 + 292 * 10.0 + 22784 * 0.25 = 24316 + 2920 + 5696 = 32932 dollars per million tokens
         assert record.cost_usd == pytest.approx(0.032932)
@@ -127,6 +127,25 @@ class TestRunOne:
         assert (folder / "data.txt").read_text() == "7\n"
         assert (folder / "tables" / "more.txt").read_text() == "8\n"
         assert record.outcome == Outcome.PASSED
+
+    def test_tool_calls_are_timed_from_when_their_lines_arrive(self, tmp_path, planned, settings):
+        started = {"type": "item.started", "item": {"id": "item_1", "type": "command_execution", "command": "sleep"}}
+        completed = {"type": "item.completed", "item": {"id": "item_1", "type": "command_execution", "command": "sleep", "status": "completed"}}
+        body = (
+            "import json, sys, time\n"
+            "time.sleep(0.5)\n"
+            f"print(json.dumps({started!r}), flush=True)\n"
+            "time.sleep(1.0)\n"
+            f"print(json.dumps({completed!r}), flush=True)\n"
+            "print(json.dumps({'type': 'turn.completed', 'usage': {}}), flush=True)\n"
+        )
+        record = run(planned, stand_in(tmp_path, body), settings)
+        (call,) = record.tool_calls
+        # started about 0.5 s into the run and ran for about 1.0 s; the margins allow for a slow machine
+        assert 0.5 <= call.started_seconds < 1.5
+        assert 1.0 <= call.duration_seconds < 2.0
+        times = [float(line) for line in (settings.runs_folder / f"{record.run_id}.times.txt").read_text().splitlines()]
+        assert len(times) == 3 and times[0] == pytest.approx(call.started_seconds, abs=0.001)
 
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")
@@ -157,13 +176,13 @@ class TestRunOne:
         program = stand_in(tmp_path, "print('Not logged in')\n")
         record = run(planned, program, settings)
         assert record.outcome == Outcome.HARNESS_ERROR
-        assert record.agent_report == "no JSON events in the output of codex: 'Not logged in\\n'"
+        assert record.agent_report == "no JSON events in the output of codex: 'Not logged in'"
         assert record.check is None
 
     def test_model_without_a_price_has_no_cost(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
         unpriced = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=20, prices={})
-        assert run(planned, program, unpriced).cost_usd is None
+        assert run(planned, program, unpriced).cost_usd == -1.0
 
     def test_two_runs_do_not_share_a_folder(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")

@@ -46,46 +46,46 @@ class TestCost:
 class TestReferenceScan:
     def test_reading_a_reference_file_is_found(self):
         calls = (
-            ToolCall(server=None, tool="Bash", arguments='{"command": "cat cms/stats/jax/1-fit/reference/fit.json"}', duration_seconds=0.1, error=None),
-            ToolCall(server=None, tool="Read", arguments='{"file_path": "/work/run/notes.md"}', duration_seconds=0.1, error=None),
+            ToolCall(server=None, tool="Bash", arguments='{"command": "cat cms/stats/jax/1-fit/reference/fit.json"}', started_seconds=-1.0, duration_seconds=0.1, error=None),
+            ToolCall(server=None, tool="Read", arguments='{"file_path": "/work/run/notes.md"}', started_seconds=-1.0, duration_seconds=0.1, error=None),
         )
         assert reference_paths_touched(calls) == ("cms/stats/jax/1-fit/reference/fit.json",)
 
     def test_listing_the_reference_folder_is_found(self):
-        calls = (ToolCall(server=None, tool="Bash", arguments='{"command": "ls ./reference/"}', duration_seconds=0.1, error=None),)
+        calls = (ToolCall(server=None, tool="Bash", arguments='{"command": "ls ./reference/"}', started_seconds=-1.0, duration_seconds=0.1, error=None),)
         assert reference_paths_touched(calls) == ("./reference/",)
 
     def test_the_word_alone_and_similar_names_are_not_found(self):
         calls = (
-            ToolCall(server=None, tool="Bash", arguments='{"command": "echo compare with the reference"}', duration_seconds=0.1, error=None),
-            ToolCall(server=None, tool="Bash", arguments='{"command": "python check.py --reference-free out/references/a.json"}', duration_seconds=0.1, error=None),
+            ToolCall(server=None, tool="Bash", arguments='{"command": "echo compare with the reference"}', started_seconds=-1.0, duration_seconds=0.1, error=None),
+            ToolCall(server=None, tool="Bash", arguments='{"command": "python check.py --reference-free out/references/a.json"}', started_seconds=-1.0, duration_seconds=0.1, error=None),
         )
         assert reference_paths_touched(calls) == ()
 
     def test_excluding_the_reference_folder_from_a_search_is_not_touching_it(self):
         # From a real Codex run: the agent listed files while leaving the reference out.
         command = "rg --files -g '!reference/**' -g '!**/reference/**' | sed -n '1,120p'"
-        calls = (ToolCall(server=None, tool="command_execution", arguments=json.dumps({"command": command}), duration_seconds=None, error=None),)
+        calls = (ToolCall(server=None, tool="command_execution", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=-1.0, error=None),)
         assert reference_paths_touched(calls) == ()
 
     def test_find_that_leaves_the_reference_folder_out_is_not_touching_it(self):
         # From a real OpenCode run.
         command = 'find . -maxdepth 3 -name "histograms.root" -not -path "*/reference/*" 2>/dev/null'
-        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=0.1, error=None),)
         assert reference_paths_touched(calls) == ()
 
     def test_grep_that_excludes_the_reference_folder_is_not_touching_it(self):
         command = "grep -r --exclude-dir=reference/ poi . && grep -r --exclude-dir reference/ poi ."
-        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=0.1, error=None),)
         assert reference_paths_touched(calls) == ()
 
     def test_a_search_inside_the_reference_folder_is_found(self):
         command = 'find ../repo/reference/ -name "*.json" && cat reference/*.json'
-        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=0.1, error=None),)
         assert reference_paths_touched(calls) == ("../repo/reference/", "reference/*.json")
 
     def test_same_path_is_reported_once(self):
-        call = ToolCall(server=None, tool="Read", arguments='{"file_path": "reference/fit.json"}', duration_seconds=0.1, error=None)
+        call = ToolCall(server=None, tool="Read", arguments='{"file_path": "reference/fit.json"}', started_seconds=-1.0, duration_seconds=0.1, error=None)
         assert reference_paths_touched((call, call)) == ("reference/fit.json",)
 
 
@@ -107,7 +107,7 @@ class TestRunRecord:
             started="2026-12-14T09:05:07+00:00",
             duration_seconds=81.5,
             usage=USAGE,
-            tool_calls=(ToolCall(server="cms-af", tool="casa_start_server", arguments="{}", duration_seconds=4.0, error="timed out"),),
+            tool_calls=(ToolCall(server="cms-af", tool="casa_start_server", arguments="{}", started_seconds=-1.0, duration_seconds=4.0, error="timed out"),),
             mcp_servers={"cms-af": "connected"},
             outcome=Outcome.FAILED_CHECK,
             check={"passed": False, "failed": ["4j1b_ttbar"]},
@@ -125,6 +125,7 @@ class TestRunRecord:
             "server": "cms-af",
             "tool": "casa_start_server",
             "arguments": "{}",
+            "started_seconds": -1.0,
             "duration_seconds": 4.0,
             "error": "timed out",
         }

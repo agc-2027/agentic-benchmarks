@@ -16,8 +16,19 @@ from __future__ import annotations
 
 import json
 
-from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest, UnreadableOutput, json_events
-from agentic_benchmarks.record import ToolCall, Usage
+from collections.abc import Sequence
+
+from agentic_benchmarks.programs.base import (
+    AgentProgram,
+    PrintedLine,
+    ProgramOutput,
+    RunRequest,
+    UnreadableOutput,
+    beginning,
+    elapsed,
+    json_events,
+)
+from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
 
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
 # The workspace-write sandbox has no network unless asked for; an agent needs it to install packages.
@@ -40,24 +51,28 @@ class Codex(AgentProgram):
             "--model", request.model, request.prompt,
         ]  # fmt: skip
 
-    def read_output(self, stdout: str) -> ProgramOutput:
-        events = json_events(stdout)
+    def read_output(self, lines: Sequence[PrintedLine]) -> ProgramOutput:
+        events = json_events(lines)
         if not events:
-            raise UnreadableOutput(f"no JSON events in the output of {self.name}: {stdout[:200]!r}")
+            raise UnreadableOutput(f"no JSON events in the output of {self.name}: {beginning(lines)!r}")
 
-        tool_calls: list[ToolCall] = []
+        tool_calls: dict[str, ToolCall] = {}  # by item id, in the order the calls started
         final_message = ""
         turns = 0
         total_input = cached = cache_write = output = 0
 
-        for event in events:
+        for event, arrived in events:
             kind = event["type"]
-            if kind == "item.completed":
+            if kind == "item.started" and event["item"]["type"] not in NOT_TOOL_CALLS:
+                # a call that never completes stays as it was when it started
+                tool_calls[event["item"]["id"]] = _tool_call(event["item"], arrived, NOT_AVAILABLE)
+            elif kind == "item.completed":
                 item = event["item"]
                 if item["type"] == "agent_message":
                     final_message = item["text"]
                 elif item["type"] not in NOT_TOOL_CALLS:
-                    tool_calls.append(_tool_call(item))
+                    begun = tool_calls[item["id"]].started_seconds if item["id"] in tool_calls else NOT_AVAILABLE
+                    tool_calls[item["id"]] = _tool_call(item, begun, elapsed(begun, arrived))
             elif kind == "turn.completed":
                 turns += 1
                 usage = event.get("usage", {})
@@ -78,15 +93,22 @@ class Codex(AgentProgram):
                 cache_write_tokens=cache_write,
                 turns=turns,
             ),
-            tool_calls=tuple(tool_calls),
-            reported_cost_usd=None,
+            tool_calls=tuple(tool_calls.values()),
+            reported_cost_usd=NOT_AVAILABLE,
             mcp_servers={},
         )
 
 
-def _tool_call(item: dict) -> ToolCall:
+def _tool_call(item: dict, started: float, duration: float) -> ToolCall:
     arguments = {key: value for key, value in item.items() if key not in RESULT_FIELDS}
     error = None
     if item.get("status") == "failed":
         error = f"exit code {item.get('exit_code')}: {item.get('aggregated_output', '')}"
-    return ToolCall(server=None, tool=item["type"], arguments=json.dumps(arguments), duration_seconds=None, error=error)
+    return ToolCall(
+        server=None,
+        tool=item["type"],
+        arguments=json.dumps(arguments),
+        started_seconds=started,
+        duration_seconds=duration,
+        error=error,
+    )

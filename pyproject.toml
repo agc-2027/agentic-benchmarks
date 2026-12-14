@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Benchmark questions for AI agents doing high-energy physics analysis work, and the suite that runs them"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6"]
+dependencies = ["pyyaml>=6", "mlflow>=2.14"]
 
 [project.scripts]
 agentic-benchmarks = "agentic_benchmarks.cli:main"
@@ -23,6 +23,7 @@ platforms = ["osx-arm64", "linux-64"]
 [tool.pixi.dependencies]
 python = ">=3.11,<3.14"
 pytest = ">=8"
+mlflow = ">=2.14"
 
 [tool.pixi.pypi-dependencies]
 agentic-benchmarks = { path = ".", editable = true }
@@ -30,6 +31,9 @@ agentic-benchmarks = { path = ".", editable = true }
 [tool.pixi.tasks]
 test = "pytest"
 bench = "agentic-benchmarks"
+mlflow-ui = "mlflow ui --backend-store-uri sqlite:///mlflow/mlflow.db"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# MLflow itself triggers this warning from SQLAlchemy when it opens its database.
+filterwarnings = ["ignore:The ``noload`` loader strategy is deprecated:sqlalchemy.exc.SADeprecationWarning"]

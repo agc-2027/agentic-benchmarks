@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_benchmarks.programs.base import RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import PrintedLine, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.codex import Codex
 from agentic_benchmarks.record import ToolCall, Usage
 
@@ -45,33 +45,47 @@ class TestCodexCommand:
 
 class TestCodexReadOutput:
     def test_captured_run(self):
-        output = Codex().read_output(CAPTURED)
+        output = Codex().read_output(untimed(CAPTURED))
         assert output.finished is True
         assert output.final_message.startswith("Files in the folder:")
         assert output.final_message.endswith("(`No such file or directory`).")
         assert output.model is None
-        assert output.reported_cost_usd is None
+        assert output.reported_cost_usd == -1.0
         assert output.mcp_servers == {}
         # 34942 input tokens of which 22784 were read from the cache
         assert output.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
         assert output.tool_calls == (
-            ToolCall(server=None, tool="command_execution", arguments='{"command": "/bin/zsh -lc \'ls -la\'"}', duration_seconds=None, error=None),
+            ToolCall(server=None, tool="command_execution", arguments='{"command": "/bin/zsh -lc \'ls -la\'"}', started_seconds=-1.0, duration_seconds=-1.0, error=None),
             ToolCall(
                 server=None,
                 tool="command_execution",
                 arguments='{"command": "/bin/zsh -lc \'cat missing.txt\'"}',
-                duration_seconds=None,
+                started_seconds=-1.0, duration_seconds=-1.0,
                 error="exit code 1: cat: missing.txt: No such file or directory\n",
             ),
         )
 
     def test_run_cut_off_before_the_turn_ends(self):
         cut_off = "\n".join(CAPTURED.splitlines()[:5])
-        output = Codex().read_output(cut_off)
+        output = Codex().read_output(untimed(cut_off))
         assert output.finished is False
         assert output.usage == Usage(0, 0, 0, 0, 0)
         assert [call.error for call in output.tool_calls] == [None]
 
+    def test_arrival_times_give_start_and_duration_of_each_call(self):
+        # the nine lines arrive 2 seconds apart, the first at 1 second
+        lines = tuple(PrintedLine(text, 1.0 + 2.0 * i) for i, text in enumerate(CAPTURED.splitlines()))
+        listing, reading = Codex().read_output(lines).tool_calls
+        # started on line 4 (7 s), completed on line 5 (9 s)
+        assert (listing.started_seconds, listing.duration_seconds) == (7.0, 2.0)
+        # started on line 6 (11 s), completed on line 7 (13 s)
+        assert (reading.started_seconds, reading.duration_seconds) == (11.0, 2.0)
+
+    def test_command_that_never_completed_is_kept_without_a_duration(self):
+        lines = tuple(PrintedLine(text, 1.0 + 2.0 * i) for i, text in enumerate(CAPTURED.splitlines()[:4]))
+        (listing,) = Codex().read_output(lines).tool_calls
+        assert (listing.tool, listing.started_seconds, listing.duration_seconds, listing.error) == ("command_execution", 7.0, -1.0, None)
+
     def test_output_that_is_not_events_is_rejected(self):
         with pytest.raises(UnreadableOutput, match="no JSON events"):
-            Codex().read_output("Not logged in\n")
+            Codex().read_output(untimed("Not logged in\n"))

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_benchmarks.programs.base import ProgramOutput, RunRequest, UnreadableOutput
+from agentic_benchmarks.programs.base import PrintedLine, ProgramOutput, RunRequest, UnreadableOutput, untimed
 from agentic_benchmarks.programs.claude_code import ClaudeCode
 from agentic_benchmarks.record import ToolCall, Usage
 
@@ -49,18 +49,18 @@ class TestClaudeCodeCommand:
 
 class TestClaudeCodeReadOutput:
     def test_complete_stream(self):
-        assert ClaudeCode().read_output(STREAM) == ProgramOutput(
+        assert ClaudeCode().read_output(untimed(STREAM)) == ProgramOutput(
             finished=True,
             final_message="The session did not start.",
             model="model-a",
             usage=Usage(input_tokens=1200, output_tokens=340, cache_read_tokens=5000, cache_write_tokens=800, turns=3),
             tool_calls=(
-                ToolCall(server=None, tool="Bash", arguments='{"command": "ls"}', duration_seconds=None, error=None),
+                ToolCall(server=None, tool="Bash", arguments='{"command": "ls"}', started_seconds=-1.0, duration_seconds=-1.0, error=None),
                 ToolCall(
                     server="cms-af",
                     tool="casa_start_server",
                     arguments='{"image": "test"}',
-                    duration_seconds=None,
+                    started_seconds=-1.0, duration_seconds=-1.0,
                     error="spawn timed out",
                 ),
             ),
@@ -70,13 +70,27 @@ class TestClaudeCodeReadOutput:
 
     def test_stream_cut_off_before_the_result_keeps_what_was_seen(self):
         cut_off = "\n".join(STREAM.splitlines()[:3])
-        output = ClaudeCode().read_output(cut_off)
+        output = ClaudeCode().read_output(untimed(cut_off))
         assert output.finished is False
         assert output.final_message == "I will list the folder."
         assert output.usage == Usage(0, 0, 0, 0, 0)
         assert [call.tool for call in output.tool_calls] == ["Bash"]
-        assert output.reported_cost_usd is None
+        assert output.reported_cost_usd == -1.0
+
+    def test_arrival_times_give_start_and_duration_of_each_call(self):
+        # the seven lines of the stream arrive 2 seconds apart, the first at 1 second
+        lines = tuple(PrintedLine(text, 1.0 + 2.0 * i) for i, text in enumerate(STREAM.splitlines()))
+        bash, start_server = ClaudeCode().read_output(lines).tool_calls
+        # asked for on line 2 (3 s), answered on line 3 (5 s)
+        assert (bash.started_seconds, bash.duration_seconds) == (3.0, 2.0)
+        # asked for on line 4 (7 s), answered on line 5 (9 s)
+        assert (start_server.started_seconds, start_server.duration_seconds) == (7.0, 2.0)
+
+    def test_call_without_an_answer_has_no_duration(self):
+        lines = tuple(PrintedLine(text, 1.0 + 2.0 * i) for i, text in enumerate(STREAM.splitlines()[:2]))
+        (bash,) = ClaudeCode().read_output(lines).tool_calls
+        assert (bash.started_seconds, bash.duration_seconds) == (3.0, -1.0)
 
     def test_output_that_is_not_a_stream_is_rejected(self):
         with pytest.raises(UnreadableOutput, match="no stream-json events"):
-            ClaudeCode().read_output("Error: not logged in\n")
+            ClaudeCode().read_output(untimed("Error: not logged in\n"))
