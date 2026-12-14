@@ -18,3 +18,8 @@ areas:
   coffea-casa: CASA
   uchicago-af: UCAF
   agc: AGC
+  discovery: DISCOVER
+  sessions: SESSION
+  notebooks: NOTEBOOK
+  batch: BATCH
+  scaling: SCALE

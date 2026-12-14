@@ -29,6 +29,7 @@ atlas/
   analyses/
 common/
   stats/         cabinetry-pyhf/  jax/
+  facilities/    discovery/  sessions/  notebooks/  batch/  scaling/
 checks/          comparison scripts shared by the benchmarks
 places/          one file per place a benchmark can run at
 rules.md         the rules every agent works under
@@ -42,6 +43,7 @@ runs/            what the suite writes when it runs; not kept in git
 - The **experiment** is `cms` or `atlas`. `common` holds benchmarks tied to no experiment, such as a fit to a toy model.
 - The **stage** is the step of the workflow, in the order an analysis goes through them.
 - The **area** is the tool, the facility or the analysis the benchmark is about.
+- Facility benchmarks come in two kinds. Those any facility can run are under `common/facilities`, by service: discovery, sessions, notebooks, batch, scaling. Those about what only one facility has are under that facility's experiment, for example `cms/facilities/coffea-casa`.
 - An area folder exists once it holds a benchmark. The README of each stage folder lists its areas.
 
 | Stage | Covers |

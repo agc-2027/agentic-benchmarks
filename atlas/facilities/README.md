@@ -1,6 +1,6 @@
 # ATLAS: facilities
 
-Using an analysis facility: sessions, notebooks, batch jobs, scaling out.
+Benchmarks about what only one facility has. What every facility can be asked is in [`common/facilities`](../../common/facilities).
 
 | Area | Code names |
 | --- | --- |
