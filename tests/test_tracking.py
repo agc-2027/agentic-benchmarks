@@ -22,8 +22,9 @@ def record(run_id: str, benchmark: str, outcome: Outcome, cost: float) -> RunRec
         program="opencode",
         program_version="1.2.3",
         model="provider/model-a",
-        model_reported=None,
+        model_reported="not available",
         effort="high",
+        effort_requested="high",
         where="local",
         skills=True,
         started="2026-12-14T09:05:07+00:00",
@@ -86,8 +87,9 @@ class TestLoadRecords:
             "program": "opencode",
             "program_version": "1.2.3",
             "model": "provider/model-a",
-            "model_reported": "None",
+            "model_reported": "not available",
             "effort": "high",
+            "effort_requested": "high",
             "where": "local",
             "skills": "True",
         }
@@ -107,17 +109,20 @@ class TestLoadRecords:
         }
         assert run.data.tags["outcome"] == "passed"
 
-    def test_run_that_asked_for_no_effort_has_none_in_its_name(self, tmp_path):
+    def test_effort_the_program_chose_is_named_like_any_other(self, tmp_path):
         folder = tmp_path / "runs"
         folder.mkdir()
-        dataclasses.replace(record("20261214T090507Z-aaaaaaaa", "CMS_STAT_PYHF_1", Outcome.PASSED, 0.05), effort=None).write(folder)
+        chosen = dataclasses.replace(
+            record("20261214T090507Z-aaaaaaaa", "CMS_STAT_PYHF_1", Outcome.PASSED, 0.05), effort="not available", effort_requested=None
+        )
+        chosen.write(folder)
         store = tmp_path / "mlflow"
         load_records(folder, store)
         client = MlflowClient(tracking_uri=store_address(store))
         experiment = client.get_experiment_by_name("CMS_STAT_PYHF_1")
         (run,) = client.search_runs([experiment.experiment_id])
-        assert run.info.run_name == "CMS_STAT_PYHF_1 · opencode · provider/model-a · local · aaaaaaaa"
-        assert run.data.params["effort"] == "None"
+        assert run.info.run_name == "CMS_STAT_PYHF_1 · opencode · provider/model-a · not available · local · aaaaaaaa"
+        assert (run.data.params["effort"], run.data.params["effort_requested"]) == ("not available", "None")
 
     def test_cost_that_is_not_available_is_minus_one_and_failure_is_zero(self, runs, tmp_path):
         store = tmp_path / "mlflow"

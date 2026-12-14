@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
 
 
 class UnreadableOutput(Exception):
@@ -54,7 +54,6 @@ class RunRequest:
 class ProgramOutput:
     finished: bool  # False when the output stops before the program's closing summary, as after a timeout
     final_message: str
-    model: str | None  # the model the program says it used
     usage: Usage
     tool_calls: tuple[ToolCall, ...]
     reported_cost_usd: float  # the program's own figure, NOT_AVAILABLE when it reports none
@@ -77,6 +76,21 @@ class AgentProgram(ABC):
 
         The arrival times of the lines give the start and the duration of each tool call.
         """
+
+    def model_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The model the program used in the run that printed `lines`, NAME_NOT_AVAILABLE when it cannot be found.
+
+        Some programs name it in their output, others only in their own record of the session.
+        """
+        return NAME_NOT_AVAILABLE
+
+    def effort_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The effort the program used in the run that printed `lines`, NAME_NOT_AVAILABLE when it cannot be found.
+
+        Programs do not print the effort. Each keeps its own record of a session, which names it;
+        a translator finds that record from the session named in the output.
+        """
+        return NAME_NOT_AVAILABLE
 
     def version(self) -> str:
         """The first line of what `<executable> --version` prints."""

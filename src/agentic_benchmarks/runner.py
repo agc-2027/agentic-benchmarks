@@ -39,7 +39,7 @@ CHECK_SCRIPT = "check.py"
 INPUTS_FOLDER = "inputs"
 CHECK_LINE = re.compile(r"^CHECK (\{.*\})\s*$", re.MULTILINE)
 NOTHING_READ = ProgramOutput(
-    finished=False, final_message="", model=None, usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=NOT_AVAILABLE, mcp_servers={}
+    finished=False, final_message="", usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=NOT_AVAILABLE, mcp_servers={}
 )
 
 
@@ -75,7 +75,7 @@ def run_one(
     )
 
     clock = time.monotonic()
-    lines, timed_out = _start(program.command(request), folder, settings.timeout_seconds)
+    lines, timed_out = start_program(program.command(request), folder, settings.timeout_seconds)
     duration = time.monotonic() - clock
     (settings.runs_folder / f"{identifier}.output.jsonl").write_text("".join(f"{line.text}\n" for line in lines))
     (settings.runs_folder / f"{identifier}.times.txt").write_text("".join(f"{line.seconds}\n" for line in lines))
@@ -91,6 +91,7 @@ def run_one(
     ran_to_the_end = not timed_out and unreadable is None
     check = _check(planned.benchmark.folder / CHECK_SCRIPT, folder) if ran_to_the_end else None
     touched = reference_paths_touched(output.tool_calls)
+    model_reported = program.model_used(lines)
     price = settings.prices.get(planned.model)
 
     record = RunRecord(
@@ -102,8 +103,9 @@ def run_one(
         program=program.name,
         program_version=program_version,
         model=planned.model,
-        model_reported=output.model,
-        effort=planned.effort,
+        model_reported=model_reported,
+        effort=program.effort_used(lines),
+        effort_requested=planned.effort,
         where=place.name,
         skills=planned.skills,
         started=started.isoformat(),
@@ -122,7 +124,7 @@ def run_one(
     return record
 
 
-def _start(command: list[str], folder: Path, timeout_seconds: int) -> tuple[list[PrintedLine], bool]:
+def start_program(command: list[str], folder: Path, timeout_seconds: int) -> tuple[list[PrintedLine], bool]:
     """The lines the program printed, each with the time it arrived, and whether the program was stopped at the time limit.
 
     The output is read while the program runs, so that the arrival time of a line says when

@@ -136,15 +136,12 @@ def _log_trace(client: MlflowClient, experiment_id: str, mlflow_run: str, record
 
 
 def _name(record: RunRecord) -> str:
-    """What a run is called in MLflow: what was run, with what, where, and the random part of its run ID.
-
-    The effort is in the name when the run asked for one.
+    """What a run is called in MLflow: what was run, with what, at which effort, where, and the random part of its run ID.
 
     The run ID stays the unique name of the run; it is the tag `run_id`.
     """
     token = record.run_id.rsplit("-", 1)[-1]
-    effort = (record.effort,) if record.effort is not None else ()
-    return " · ".join((record.benchmark, record.program, record.model, *effort, record.where, token))
+    return " · ".join((record.benchmark, record.program, record.model, record.effort, record.where, token))
 
 
 def _arguments(arguments: str) -> object:
@@ -164,6 +161,7 @@ def _parameters(record: RunRecord) -> dict[str, object]:
         "model": record.model,
         "model_reported": record.model_reported,
         "effort": record.effort,
+        "effort_requested": record.effort_requested,
         "where": record.where,
         "skills": record.skills,
     }

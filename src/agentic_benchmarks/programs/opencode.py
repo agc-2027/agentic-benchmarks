@@ -6,7 +6,11 @@ The output is one JSON event per line, each with a `part`:
     text          a piece of the assistant's text; one part can arrive in several pieces
     step_finish   why the step ended ("tool-calls", "stop", ...), its cost and its tokens
     error         the run failed
-OpenCode does not name the model in its output.
+OpenCode does not name the model in its output; its export of the session does.
+
+OpenCode calls the effort a variant of the model. Its export of a session names the variant
+that was used; a run that asked for none has the variant "default", which leaves the effort
+to the provider of the model.
 
 A shell command that exits with a non-zero code is reported with status "completed";
 the exit code is in the metadata. It is recorded here as a failed call, as for the other programs.
@@ -17,6 +21,7 @@ Covered by a captured run: shell tool calls. Not covered by one: MCP tool calls 
 from __future__ import annotations
 
 import json
+import subprocess
 
 from collections.abc import Sequence
 
@@ -29,7 +34,7 @@ from agentic_benchmarks.programs.base import (
     beginning,
     json_events,
 )
-from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
 
 MORE_STEPS_FOLLOW = "tool-calls"
 MILLISECONDS = 1000
@@ -38,6 +43,34 @@ MILLISECONDS = 1000
 class OpenCode(AgentProgram):
     name = "opencode"
     executable = "opencode"
+
+    def __init__(self, export: tuple[str, ...] = ("opencode", "session", "export")):
+        self.export = export  # the command that prints OpenCode's record of a session, given its id
+
+    def model_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The model in OpenCode's export of the session, as provider/model."""
+        model = self._exported_model(lines)
+        named = isinstance(model.get("providerID"), str) and isinstance(model.get("id"), str)
+        return f"{model['providerID']}/{model['id']}" if named else NAME_NOT_AVAILABLE
+
+    def effort_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The variant of the model in OpenCode's export of the session."""
+        variant = self._exported_model(lines).get("variant")
+        return variant if isinstance(variant, str) else NAME_NOT_AVAILABLE
+
+    def _exported_model(self, lines: Sequence[PrintedLine]) -> dict:
+        """What OpenCode's export of the session says about the model, empty when it cannot be had."""
+        sessions = [event.get("sessionID") for event, _ in json_events(lines)]
+        if not sessions or not sessions[0]:
+            return {}
+        exported = subprocess.run([*self.export, sessions[0]], capture_output=True, text=True)
+        if exported.returncode != 0:
+            return {}
+        try:
+            model = json.loads(exported.stdout)["info"]["model"]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            return {}
+        return model if isinstance(model, dict) else {}
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:
@@ -84,7 +117,6 @@ class OpenCode(AgentProgram):
         return ProgramOutput(
             finished=last_reason is not None and last_reason != MORE_STEPS_FOLLOW,
             final_message=list(texts.values())[-1] if texts else "",
-            model=None,
             usage=Usage(
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,

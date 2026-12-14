@@ -47,12 +47,51 @@ class TestClaudeCodeCommand:
         assert command[command.index("--model") : command.index("--mcp-config")] == ["--model", "model-a", "--effort", "high"]
 
 
+class TestClaudeCodeEffortUsed:
+    INIT = '{"type":"system","subtype":"init","model":"model-a","session_id":"abc-123","mcp_servers":[]}'
+
+    def transcript(self, tmp_path: Path, *entries: str) -> Path:
+        projects = tmp_path / "projects"
+        (projects / "-some-run-folder").mkdir(parents=True)
+        (projects / "-some-run-folder" / "abc-123.jsonl").write_text("\n".join(entries) + "\n")
+        return projects
+
+    def test_it_is_the_effort_of_the_assistant_turns_in_the_transcript(self, tmp_path):
+        projects = self.transcript(
+            tmp_path,
+            '{"type":"user","message":{}}',
+            '{"type":"assistant","effort":"medium","perTurnEffort":"medium"}',
+            '{"type":"assistant","effort":"medium"}',
+        )
+        assert ClaudeCode(projects=projects).effort_used(untimed(self.INIT)) == "medium"
+
+    def test_turns_at_different_efforts_are_all_named_in_order(self, tmp_path):
+        projects = self.transcript(tmp_path, '{"type":"assistant","effort":"medium"}', '{"type":"assistant","effort":"high"}')
+        assert ClaudeCode(projects=projects).effort_used(untimed(self.INIT)) == "medium, high"
+
+    def test_transcripts_are_looked_for_where_claude_code_keeps_them(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+        assert ClaudeCode().projects == Path.home() / ".claude" / "projects"
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "elsewhere"))
+        assert ClaudeCode().projects == tmp_path / "elsewhere" / "projects"
+
+    def test_model_used_is_the_one_named_at_the_start_of_the_output(self):
+        assert ClaudeCode().model_used(untimed(STREAM)) == "model-a"
+        assert ClaudeCode().model_used(untimed("Error: not logged in")) == "not available"
+
+    def test_no_transcript_gives_not_available(self, tmp_path):
+        assert ClaudeCode(projects=tmp_path / "projects").effort_used(untimed(self.INIT)) == "not available"
+
+    def test_output_without_a_session_gives_not_available(self, tmp_path):
+        projects = self.transcript(tmp_path, '{"type":"assistant","effort":"medium"}')
+        assert ClaudeCode(projects=projects).effort_used(untimed("Error: not logged in")) == "not available"
+
+
 class TestClaudeCodeReadOutput:
     def test_complete_stream(self):
         assert ClaudeCode().read_output(untimed(STREAM)) == ProgramOutput(
             finished=True,
             final_message="The session did not start.",
-            model="model-a",
             usage=Usage(input_tokens=1200, output_tokens=340, cache_read_tokens=5000, cache_write_tokens=800, turns=3),
             tool_calls=(
                 ToolCall(server=None, tool="Bash", arguments='{"command": "ls"}', started_seconds=-1.0, duration_seconds=-1.0, error=None),

@@ -11,9 +11,11 @@ MCP tools are named mcp__<server>__<tool>.
 from __future__ import annotations
 
 import json
+import os
 
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 from agentic_benchmarks.programs.base import (
     AgentProgram,
@@ -24,8 +26,9 @@ from agentic_benchmarks.programs.base import (
     beginning,
     elapsed,
     json_events,
+    untimed,
 )
-from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
 
 # Granted on the command line: with nobody at the keyboard, a tool that needs approval is refused.
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Glob", "Grep")
@@ -35,6 +38,34 @@ MCP_PREFIX = "mcp__"
 class ClaudeCode(AgentProgram):
     name = "claude-code"
     executable = "claude"
+
+    def __init__(self, projects: Path | None = None):
+        # where Claude Code keeps a transcript of every session: in its configuration folder, which
+        # the variable CLAUDE_CONFIG_DIR moves away from ~/.claude
+        home = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
+        self.projects = projects if projects is not None else home / "projects"
+
+    def model_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The model named at the start of the output."""
+        models = [event.get("model") for event, _ in json_events(lines) if event.get("subtype") == "init"]
+        return models[0] if models and models[0] else NAME_NOT_AVAILABLE
+
+    def effort_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The effort of the assistant turns in Claude Code's transcript of the session.
+
+        The transcript is <projects>/<folder of the run>/<session id>.jsonl. Each assistant
+        turn in it names its effort. Turns at different efforts are all named, in order.
+        """
+        sessions = [event.get("session_id") for event, _ in json_events(lines) if event.get("subtype") == "init"]
+        if not sessions or not sessions[0]:
+            return NAME_NOT_AVAILABLE
+        efforts: list[str] = []
+        for transcript in self.projects.glob(f"*/{sessions[0]}.jsonl"):
+            for entry, _ in json_events(untimed(transcript.read_text())):
+                effort = entry.get("effort")
+                if entry.get("type") == "assistant" and isinstance(effort, str) and effort not in efforts:
+                    efforts.append(effort)
+        return ", ".join(efforts) if efforts else NAME_NOT_AVAILABLE
 
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]
@@ -57,7 +88,6 @@ class ClaudeCode(AgentProgram):
         if not events:
             raise UnreadableOutput(f"no stream-json events in the output of {self.name}: {beginning(lines)!r}")
 
-        model = None
         mcp_servers: dict[str, str] = {}
         calls: dict[str, ToolCall] = {}  # by tool_use id, in the order the calls were made
         final_message = ""
@@ -68,7 +98,6 @@ class ClaudeCode(AgentProgram):
         for event, arrived in events:
             kind = event.get("type")
             if kind == "system" and event.get("subtype") == "init":
-                model = event.get("model")
                 mcp_servers = {server["name"]: server["status"] for server in event.get("mcp_servers", [])}
             elif kind in ("assistant", "user"):
                 for item in _content(event):
@@ -100,7 +129,6 @@ class ClaudeCode(AgentProgram):
         return ProgramOutput(
             finished=finished,
             final_message=final_message,
-            model=model,
             usage=usage,
             tool_calls=tuple(calls.values()),
             reported_cost_usd=reported_cost,

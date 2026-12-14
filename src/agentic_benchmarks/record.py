@@ -16,6 +16,8 @@ from pathlib import Path
 
 # A number that could not be measured or was not reported.
 NOT_AVAILABLE = -1.0
+# A name that could not be found.
+NAME_NOT_AVAILABLE = "not available"
 
 
 class Outcome(StrEnum):
@@ -55,8 +57,9 @@ class RunRecord:
     program: str  # the agent program, e.g. "opencode"
     program_version: str
     model: str  # the model that was asked for
-    model_reported: str | None  # the model the agent program says it used, None when it does not say
-    effort: str | None  # the effort setting that was asked for, None when the program's default was used
+    model_reported: str  # the model the agent program says it used, NAME_NOT_AVAILABLE when it cannot be found
+    effort: str  # the effort the agent program says it used, in its own words; NAME_NOT_AVAILABLE when it does not say
+    effort_requested: str | None  # the effort the run asked for, None when it asked for none
     where: str  # "local" or the name of a facility
     skills: bool  # whether the agent could use skills
     started: str  # ISO 8601, UTC

@@ -7,6 +7,7 @@ The prompt asked for a folder listing and for reading a file that does not exist
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -40,13 +41,34 @@ class TestOpenCodeCommand:
         ]  # fmt: skip
 
 
+class TestOpenCodeEffortUsed:
+    def exporter(self, tmp_path: Path, printed: str) -> tuple[str, ...]:
+        """A command that prints `printed` for the session it is asked about, in place of `opencode session export`."""
+        script = tmp_path / "export.py"
+        script.write_text(f"import sys\nassert sys.argv[1] == 'ses_d8a72429bffeusyh549KNfE4ui'\nprint({printed!r})\n")
+        return (sys.executable, str(script))
+
+    def test_it_is_the_variant_of_the_model_in_the_exported_session(self, tmp_path):
+        export = self.exporter(tmp_path, '{"info": {"model": {"id": "model-a", "providerID": "provider", "variant": "high"}}, "messages": []}')
+        assert OpenCode(export=export).effort_used(untimed(CAPTURED)) == "high"
+        assert OpenCode(export=export).model_used(untimed(CAPTURED)) == "provider/model-a"
+
+    def test_export_that_fails_gives_not_available(self, tmp_path):
+        failing = OpenCode(export=(sys.executable, "-c", "import sys; sys.exit(1)"))
+        assert failing.effort_used(untimed(CAPTURED)) == "not available"
+        assert failing.model_used(untimed(CAPTURED)) == "not available"
+
+    def test_output_without_a_session_gives_not_available(self, tmp_path):
+        export = self.exporter(tmp_path, '{"info": {"model": {"variant": "high"}}}')
+        assert OpenCode(export=export).effort_used(untimed("Error: no provider")) == "not available"
+
+
 class TestOpenCodeReadOutput:
     def test_captured_run(self):
         output = OpenCode().read_output(untimed(CAPTURED))
         assert output.finished is True
         assert output.final_message.startswith("Here's what happened.")
         assert output.final_message.endswith("look for it by name elsewhere?")
-        assert output.model is None
         assert output.reported_cost_usd == 0.0
         assert output.mcp_servers == {}
         # two steps: 11077 + 199 input, 69 + 182 output, 1792 + 12928 read from the cache

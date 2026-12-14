@@ -108,6 +108,7 @@ class TestRunRecord:
             model="model-a",
             model_reported="model-a-20261201",
             effort="high",
+            effort_requested="high",
             where="local",
             skills=False,
             started="2026-12-14T09:05:07+00:00",

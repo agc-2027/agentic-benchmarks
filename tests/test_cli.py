@@ -135,13 +135,13 @@ class TestRun:
         assert lines[-1] == "4 runs: 4 passed"
         assert sorted(RunRecord.read(path).skills for path in (root / "runs").glob("*.json")) == [False, False, True, True]
 
-    def test_effort_reaches_the_record(self, root, capsys):
+    def test_effort_asked_for_reaches_the_record(self, root, capsys):
         main(
             ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--effort", "low"],
             programs={"stand-in": StandIn("4")},
         )
         (path,) = (root / "runs").glob("*.json")
-        assert RunRecord.read(path).effort == "low"
+        assert RunRecord.read(path).effort_requested == "low"
 
     def test_mlflow_loads_the_records_of_the_runs_folder_once(self, root, capsys):
         main(["--root", str(root), "run", "*STAT_*", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": StandIn("4")})
@@ -151,6 +151,73 @@ class TestRun:
         assert main(["--root", str(root), "mlflow"]) == 0
         assert capsys.readouterr().out.splitlines()[0] == f"0 records loaded into {root / 'mlflow'}"
 
+    def test_run_that_did_not_use_the_effort_it_asked_for_is_flagged(self, root, capsys):
+        class UsedMedium(StandIn):
+            def effort_used(self, lines) -> str:
+                return "medium"
+
+        code = main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--effort", "high"],
+            programs={"stand-in": UsedMedium("4")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 0
+        assert lines[0].endswith("passed  [asked for effort high, used medium]")
+        assert lines[1] == "1 runs: 1 passed; 1 did not use the effort asked for"
+
+    def test_run_that_used_the_effort_it_asked_for_is_not_flagged(self, root, capsys):
+        class UsedHigh(StandIn):
+            def effort_used(self, lines) -> str:
+                return "high"
+
+        main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--effort", "high"],
+            programs={"stand-in": UsedHigh("4")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0].endswith("passed")
+        assert lines[1] == "1 runs: 1 passed"
+
     def test_unknown_program_is_refused(self, root, capsys):
         with pytest.raises(SystemExit, match="unknown program 'nope'"):
             main(["--root", str(root), "run", "STAT_JAX_1", "--program", "nope", "--model", "model-a"], programs={})
+
+
+class TestSelfCheck:
+    def test_program_that_gives_everything_needed_passes(self, root, capsys):
+        class UsedMedium(StandIn):
+            def effort_used(self, lines) -> str:
+                return "medium"
+
+        code = main(["--root", str(root), "selfcheck", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": UsedMedium("4")})
+        assert code == 0
+        assert capsys.readouterr().out.splitlines() == [
+            "stand-in 9.9.9 with model-a",
+            "ok        output can be read",
+            "ok        final message: Files in the folder:",
+            "ok        tool calls: 2",
+            "ok        timing of tool calls: 2 of 2 have a start and a duration",
+            "ok        tokens: 12158 input, 292 output, 22784 read from cache",
+            "ok        effort used: medium",
+            "absent    cost reported by the program (not needed)",
+            "absent    model reported by the program (not needed)",
+            "stand-in gives everything the suite needs",
+        ]
+
+    def test_program_that_does_not_say_its_effort_fails(self, root, capsys):
+        code = main(["--root", str(root), "selfcheck", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": StandIn("4")})
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 1
+        assert lines[6] == "MISSING   effort used"
+        assert lines[-1] == "stand-in does not give: effort used"
+
+    def test_program_whose_output_cannot_be_read_fails(self, root, capsys):
+        class Garbled(StandIn):
+            def command(self, request):
+                return [sys.executable, "-c", "print('Not logged in')"]
+
+        code = main(["--root", str(root), "selfcheck", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": Garbled("4")})
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 1
+        assert lines[1] == "MISSING   output can be read: no JSON events in the output of codex: 'Not logged in'"
+        assert lines[-1] == "stand-in does not give: output can be read"
