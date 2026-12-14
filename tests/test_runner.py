@@ -97,6 +97,7 @@ class TestRunOne:
         assert record.check == {"passed": True, "got": "4"}
         assert (record.benchmark, record.benchmark_version, record.prompt, record.repeat) == ("STAT_JAX_1", 3, "prompt1", 2)
         assert (record.program, record.program_version, record.model, record.where) == ("stand-in", "9.9.9", "model-a", "local")
+        assert record.model_reported is None
         assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, None)
         assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
         # 12158 * 2.0 + 292 * 10.0 + 22784 * 0.25 = 24316 + 2920 + 5696 = 32932 dollars per million tokens

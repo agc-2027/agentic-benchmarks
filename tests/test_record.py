@@ -62,6 +62,28 @@ class TestReferenceScan:
         )
         assert reference_paths_touched(calls) == ()
 
+    def test_excluding_the_reference_folder_from_a_search_is_not_touching_it(self):
+        # From a real Codex run: the agent listed files while leaving the reference out.
+        command = "rg --files -g '!reference/**' -g '!**/reference/**' | sed -n '1,120p'"
+        calls = (ToolCall(server=None, tool="command_execution", arguments=json.dumps({"command": command}), duration_seconds=None, error=None),)
+        assert reference_paths_touched(calls) == ()
+
+    def test_find_that_leaves_the_reference_folder_out_is_not_touching_it(self):
+        # From a real OpenCode run.
+        command = 'find . -maxdepth 3 -name "histograms.root" -not -path "*/reference/*" 2>/dev/null'
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        assert reference_paths_touched(calls) == ()
+
+    def test_grep_that_excludes_the_reference_folder_is_not_touching_it(self):
+        command = "grep -r --exclude-dir=reference/ poi . && grep -r --exclude-dir reference/ poi ."
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        assert reference_paths_touched(calls) == ()
+
+    def test_a_search_inside_the_reference_folder_is_found(self):
+        command = 'find ../repo/reference/ -name "*.json" && cat reference/*.json'
+        calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), duration_seconds=0.1, error=None),)
+        assert reference_paths_touched(calls) == ("../repo/reference/", "reference/*.json")
+
     def test_same_path_is_reported_once(self):
         call = ToolCall(server=None, tool="Read", arguments='{"file_path": "reference/fit.json"}', duration_seconds=0.1, error=None)
         assert reference_paths_touched((call, call)) == ("reference/fit.json",)
@@ -78,6 +100,7 @@ class TestRunRecord:
             program="opencode",
             program_version="1.2.3",
             model="model-a",
+            model_reported="model-a-20261201",
             where="local",
             skills=False,
             started="2026-12-14T09:05:07+00:00",

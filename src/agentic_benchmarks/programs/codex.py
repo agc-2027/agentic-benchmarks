@@ -20,6 +20,8 @@ from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunReq
 from agentic_benchmarks.record import ToolCall, Usage
 
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
+# The workspace-write sandbox has no network unless asked for; an agent needs it to install packages.
+NETWORK_IN_SANDBOX = "sandbox_workspace_write.network_access=true"
 RESULT_FIELDS = ("id", "type", "status", "aggregated_output", "exit_code")
 
 
@@ -33,6 +35,7 @@ class Codex(AgentProgram):
             raise NotImplementedError("runs with MCP servers are not supported for Codex")
         return [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "--config", NETWORK_IN_SANDBOX,
             "--model", request.model, request.prompt,
         ]  # fmt: skip
 

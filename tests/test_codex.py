@@ -23,6 +23,7 @@ class TestCodexCommand:
         request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, mcp_servers={})
         assert Codex().command(request) == [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "--config", "sandbox_workspace_write.network_access=true",
             "--model", "model-a", "Fit the model.",
         ]  # fmt: skip
 

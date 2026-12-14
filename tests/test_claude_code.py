@@ -23,6 +23,7 @@ class TestClaudeCodeCommand:
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Fit the model.", "--output-format", "stream-json", "--verbose",
             "--model", "model-a",
+            "--mcp-config", '{"mcpServers": {}}', "--strict-mcp-config",
             "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep", "Skill",
         ]  # fmt: skip
 

@@ -97,6 +97,7 @@ def run_one(
         program=program.name,
         program_version=program_version,
         model=planned.model,
+        model_reported=output.model,
         where=place.name,
         skills=planned.skills,
         started=started.isoformat(),

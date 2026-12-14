@@ -49,7 +49,8 @@ class RunRecord:
     repeat: int
     program: str  # the agent program, e.g. "opencode"
     program_version: str
-    model: str
+    model: str  # the model that was asked for
+    model_reported: str | None  # the model the agent program says it used, None when it does not say
     where: str  # "local" or the name of a facility
     skills: bool  # whether the agent could use skills
     started: str  # ISO 8601, UTC
