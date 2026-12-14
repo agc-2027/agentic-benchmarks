@@ -7,6 +7,7 @@ runner is tested from the run folder to the record without a model call.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from datetime import datetime, timezone
@@ -97,8 +98,9 @@ class TestRunOne:
         assert record.check == {"passed": True, "got": "4"}
         assert (record.benchmark, record.benchmark_version, record.prompt, record.repeat) == ("STAT_JAX_1", 3, "prompt1", 2)
         assert (record.program, record.program_version, record.model, record.where) == ("stand-in", "9.9.9", "model-a", "local")
-        assert record.model_reported is None
-        assert record.effort == "high"
+        assert record.model_reported == "not available"
+        # the stand-in cannot say which effort it used; the plan asked for high
+        assert (record.effort, record.effort_requested) == ("not available", "high")
         assert (record.skills, record.mcp_servers, record.reported_cost_usd) == (True, {}, -1.0)
         assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
         # 12158 * 2.0 + 292 * 10.0 + 22784 * 0.25 = 24316 + 2920 + 5696 = 32932 dollars per million tokens
@@ -146,6 +148,18 @@ class TestRunOne:
         assert 1.0 <= call.duration_seconds < 2.0
         times = [float(line) for line in (settings.runs_folder / f"{record.run_id}.times.txt").read_text().splitlines()]
         assert len(times) == 3 and times[0] == pytest.approx(call.started_seconds, abs=0.001)
+
+    def test_record_holds_the_effort_the_program_says_it_used(self, tmp_path, planned, settings):
+        class UsedMedium(StandIn):
+            def effort_used(self, lines) -> str:
+                return "medium"
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
+        asked = run(planned, UsedMedium(script), settings, token="aaaaaaaa")
+        assert (asked.effort, asked.effort_requested) == ("medium", "high")
+        not_asked = run(dataclasses.replace(planned, effort=None), UsedMedium(script), settings, token="bbbbbbbb")
+        assert (not_asked.effort, not_asked.effort_requested) == ("medium", None)
 
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")

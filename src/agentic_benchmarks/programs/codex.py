@@ -5,7 +5,7 @@ The output is one JSON event per line:
     item.started     an item begins: a command, a message, ...
     item.completed   the item with its result. A command carries its output, exit code and status
     turn.completed   the token usage of the turn
-Codex reports no cost and does not name the model in its output.
+Codex reports no cost. It does not name the model in its output; its own file of the session does.
 
 Covered by a captured run: agent_message and command_execution items.
 Not covered by one: MCP tool calls and the events of a failed turn. Any item that is not a
@@ -15,8 +15,10 @@ message is recorded as a tool call named after its type, with the item's fields 
 from __future__ import annotations
 
 import json
+import os
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from agentic_benchmarks.programs.base import (
     AgentProgram,
@@ -27,8 +29,9 @@ from agentic_benchmarks.programs.base import (
     beginning,
     elapsed,
     json_events,
+    untimed,
 )
-from agentic_benchmarks.record import NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
 
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
 # The workspace-write sandbox has no network unless asked for; an agent needs it to install packages.
@@ -39,6 +42,36 @@ RESULT_FIELDS = ("id", "type", "status", "aggregated_output", "exit_code")
 class Codex(AgentProgram):
     name = "codex"
     executable = "codex"
+
+    def __init__(self, sessions: Path | None = None):
+        # where Codex keeps a file for every session: in its home folder, which the variable
+        # CODEX_HOME moves away from ~/.codex
+        home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+        self.sessions = sessions if sessions is not None else home / "sessions"
+
+    def model_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The model of the turns in Codex's file of the session."""
+        return self._of_the_turns("model", lines)
+
+    def effort_used(self, lines: Sequence[PrintedLine]) -> str:
+        """The effort of the turns in Codex's file of the session."""
+        return self._of_the_turns("effort", lines)
+
+    def _of_the_turns(self, what: str, lines: Sequence[PrintedLine]) -> str:
+        """A setting of the turns in Codex's file of the session, NAME_NOT_AVAILABLE when it cannot be found.
+
+        The file is <sessions>/<year>/<month>/<day>/rollout-<time>-<thread id>.jsonl. Each
+        turn_context entry in it names the model and the effort.
+        """
+        threads = [event.get("thread_id") for event, _ in json_events(lines) if event["type"] == "thread.started"]
+        if not threads or not threads[0]:
+            return NAME_NOT_AVAILABLE
+        for session in self.sessions.rglob(f"rollout-*-{threads[0]}.jsonl"):
+            for entry, _ in json_events(untimed(session.read_text())):
+                value = entry.get("payload", {}).get(what) if entry["type"] == "turn_context" else None
+                if isinstance(value, str):
+                    return value
+        return NAME_NOT_AVAILABLE
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:
@@ -84,7 +117,6 @@ class Codex(AgentProgram):
         return ProgramOutput(
             finished=turns > 0,
             final_message=final_message,
-            model=None,
             # Codex counts cached tokens inside input_tokens; the record keeps the two apart.
             usage=Usage(
                 input_tokens=total_input - cached,

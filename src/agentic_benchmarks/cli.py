@@ -4,6 +4,7 @@
     agentic-benchmarks run PATTERN ... --program PROGRAM --model MODEL [--effort EFFORT] [--place PLACE] [--repeats N] [--no-skills]
     agentic-benchmarks run --plan PLAN.yaml
     agentic-benchmarks mlflow
+    agentic-benchmarks selfcheck --program PROGRAM --model MODEL [--effort EFFORT]
 
 A pattern is a code name with * for any part, or "all". Runs go to the runs/ folder of the repository.
 The exit code of `run` is 0 only when every run passed.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import secrets
+import tempfile
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -30,12 +32,14 @@ from agentic_benchmarks.prompt import PromptError
 from agentic_benchmarks.record import Outcome
 from agentic_benchmarks.runner import RunSettings, run_one
 from agentic_benchmarks.selection import SelectionError, select
+from agentic_benchmarks.selfcheck import self_check
 from agentic_benchmarks.tracking import load_records, store_address
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
 RUNS_FOLDER = "runs"
 MLFLOW_FOLDER = "mlflow"
 DEFAULT_TIMEOUT_SECONDS = 3600
+SELFCHECK_TIMEOUT_SECONDS = 300
 
 
 def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = PROGRAMS) -> int:
@@ -60,12 +64,20 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
 
     commands.add_parser("mlflow", help="load the run records into the MLflow store")
 
+    checking = commands.add_parser("selfcheck", help="check that an agent program still gives the suite what it needs")
+    checking.add_argument("--program", required=True, help=f"agent program: {', '.join(programs)}")
+    checking.add_argument("--model", required=True)
+    checking.add_argument("--effort", help="an effort to ask for (default: the program's)")
+    checking.add_argument("--timeout", type=int, default=SELFCHECK_TIMEOUT_SECONDS, help="seconds the program may run")
+
     args = parser.parse_args(argv)
     if args.command == "mlflow":
         store = args.root / MLFLOW_FOLDER
         print(f"{load_records(args.root / RUNS_FOLDER, store)} records loaded into {store}")
         print(f"to browse them: mlflow ui --backend-store-uri {store_address(store)}")
         return 0
+    if args.command == "selfcheck":
+        return _selfcheck(args, programs)
     try:
         benchmarks = discover(args.root)
         if args.command == "list":
@@ -73,6 +85,26 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
         return _run(args, benchmarks, programs)
     except (CatalogueError, SelectionError, PromptError) as error:
         raise SystemExit(str(error)) from error
+
+
+def _selfcheck(args: argparse.Namespace, programs: Mapping[str, AgentProgram]) -> int:
+    if args.program not in programs:
+        raise SystemExit(f"unknown program '{args.program}', known: {', '.join(programs)}")
+    program = programs[args.program]
+    print(f"{program.name} {program.version()} with {args.model}")
+    with tempfile.TemporaryDirectory() as folder:
+        findings = self_check(program, args.model, args.effort, Path(folder), args.timeout)
+    for finding in findings:
+        state = "ok" if finding.found else "MISSING" if finding.needed else "absent"
+        note = "" if finding.found or finding.needed else " (not needed)"
+        detail = f": {finding.detail}" if finding.detail else ""
+        print(f"{state:<10}{finding.what}{detail}{note}")
+    missing = [finding.what for finding in findings if finding.needed and not finding.found]
+    if missing:
+        print(f"{program.name} does not give: {', '.join(missing)}")
+        return 1
+    print(f"{program.name} gives everything the suite needs")
+    return 0
 
 
 def _list(benchmarks: list[Benchmark]) -> int:
@@ -104,6 +136,7 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
     )
     versions = {name: programs[name].version() for name in {run.program for run in planned}}
     outcomes: Counter[str] = Counter()
+    other_efforts = 0
     for run in planned:
         record = run_one(
             run,
@@ -116,7 +149,12 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
             secrets.token_hex(4),
         )
         outcomes[record.outcome] += 1
-        print(f"{record.run_id}  {record.benchmark}  {record.where}  {record.program}  {record.model}  {record.outcome}")
+        other_effort = record.effort_requested is not None and record.effort != record.effort_requested
+        other_efforts += other_effort
+        flag = f"  [asked for effort {record.effort_requested}, used {record.effort}]" if other_effort else ""
+        print(f"{record.run_id}  {record.benchmark}  {record.where}  {record.program}  {record.model}  {record.outcome}{flag}")
     summary = ", ".join(f"{count} {outcome}" for outcome, count in sorted(outcomes.items()))
+    if other_efforts:
+        summary += f"; {other_efforts} did not use the effort asked for"
     print(f"{len(planned)} runs: {summary}")
     return 0 if set(outcomes) <= {Outcome.PASSED} else 1

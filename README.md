@@ -158,6 +158,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `plan` | reads a run plan and lists every run it stands for |
 | `runner` | runs one benchmark once: run folder, prompt, agent program with a time limit, check, record |
 | `tracking` | loads the run records into MLflow |
+| `selfcheck` | checks that an agent program still gives the suite what it needs |
 | `cli` | the command line |
 
 Runs with MCP servers work with Claude Code only.
@@ -193,7 +194,28 @@ repeats: 5
 A benchmark is left out at a place it does not run at.
 
 `effort` is how hard the model should think. It is optional, and belongs to the agent like the program and the model: the same model at two efforts is two agents.
-It is given in the program's own words and passed on as it is. Without it the program's default is used, and the record says so.
+It is given in the program's own words and passed on as it is. The record holds two things: `effort_requested`, what the plan asked for, and `effort`, what the agent program says it used.
+The programs do not print the effort. Each keeps its own record of a session, and the suite reads it there after the run:
+
+| Program | Where the effort used is read from |
+| --- | --- |
+| `claude-code` | its transcript of the session, in `~/.claude/projects` |
+| `codex` | its file of the session, in `~/.codex/sessions` |
+| `opencode` | `opencode session export`, as the variant of the model. A run that asked for none has the variant `default`, which leaves the effort to the provider of the model |
+
+When that record cannot be found, `effort` is `not available`.
+The suite looks where each program keeps its records, and follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they move that place.
+A run that asked for one effort and used another is flagged in the output of `run`: `[asked for effort high, used medium]`.
+
+Those records, and the shape of what a program prints, are not promised by the programs and can change with a new version.
+After updating a program, check that it still gives the suite what it needs:
+
+```bash
+pixi run bench selfcheck --program claude-code --model <model>
+```
+
+It runs one small prompt and reports what came back: readable output, tool calls and their timing, tokens, the effort used.
+Without `effort` in the plan the program follows the settings of whoever runs the suite, so a plan that must give the same result everywhere names the effort.
 
 | Program | Effort is passed as | Levels |
 | --- | --- | --- |
@@ -224,8 +246,8 @@ pixi run mlflow-ui           # browse them at http://127.0.0.1:5000
 | In MLflow | Is |
 | --- | --- |
 | an experiment | one benchmark, named by its code name |
-| a run | one run record, named `<code name> · <program> · <model> · <effort> · <place> · <random part of the run ID>`, with the effort only when the run asked for one; the run ID is its tag `run_id` |
-| parameters | the setup: program and its version, model, effort asked for, place, skills, prompt, repeat, benchmark version |
+| a run | one run record, named `<code name> · <program> · <model> · <effort> · <place> · <random part of the run ID>`; the run ID is its tag `run_id` |
+| parameters | the setup: program and its version, model, the effort used and the effort asked for, place, skills, prompt, repeat, benchmark version |
 | metrics | the results: passed (1 or 0), duration, tokens by kind, model steps, tool calls, tool errors, cost |
 | the tag `outcome` | passed, failed_check, looked_at_reference, timed_out or harness_error |
 | attached files | the record, the prompt, and what the agent program printed |

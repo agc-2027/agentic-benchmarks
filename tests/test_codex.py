@@ -43,13 +43,38 @@ class TestCodexCommand:
         ]  # fmt: skip
 
 
+class TestCodexEffortUsed:
+    STARTED = '{"type":"thread.started","thread_id":"01a2-thread"}'
+
+    def test_it_is_the_effort_of_the_turns_in_the_session_file(self, tmp_path):
+        day = tmp_path / "sessions" / "2026" / "12" / "14"
+        day.mkdir(parents=True)
+        (day / "rollout-2026-12-14T20-26-07-01a2-thread.jsonl").write_text(
+            '{"type":"session_meta","payload":{}}\n{"type":"turn_context","payload":{"model":"model-a","effort":"medium"}}\n'
+        )
+        assert Codex(sessions=tmp_path / "sessions").effort_used(untimed(self.STARTED)) == "medium"
+        assert Codex(sessions=tmp_path / "sessions").model_used(untimed(self.STARTED)) == "model-a"
+
+    def test_session_files_are_looked_for_where_codex_keeps_them(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("CODEX_HOME", raising=False)
+        assert Codex().sessions == Path.home() / ".codex" / "sessions"
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path / "elsewhere"))
+        assert Codex().sessions == tmp_path / "elsewhere" / "sessions"
+
+    def test_no_session_file_gives_not_available(self, tmp_path):
+        assert Codex(sessions=tmp_path / "sessions").effort_used(untimed(self.STARTED)) == "not available"
+        assert Codex(sessions=tmp_path / "sessions").model_used(untimed(self.STARTED)) == "not available"
+
+    def test_output_without_a_thread_gives_not_available(self, tmp_path):
+        assert Codex(sessions=tmp_path / "sessions").effort_used(untimed("Not logged in")) == "not available"
+
+
 class TestCodexReadOutput:
     def test_captured_run(self):
         output = Codex().read_output(untimed(CAPTURED))
         assert output.finished is True
         assert output.final_message.startswith("Files in the folder:")
         assert output.final_message.endswith("(`No such file or directory`).")
-        assert output.model is None
         assert output.reported_cost_usd == -1.0
         assert output.mcp_servers == {}
         # 34942 input tokens of which 22784 were read from the cache
