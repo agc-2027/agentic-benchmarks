@@ -1,0 +1,20 @@
+# The parts of a benchmark code name: EXPERIMENT_STAGE_AREA_NUMBER.
+# A new stage or area gets a line here before its first benchmark is added.
+stages:
+  datasets: DATA
+  ntuples: NTUP
+  histograms: HIST
+  stats: STAT
+  facilities: FAC
+  analyses: ANA
+areas:
+  dataset-finder: FINDER
+  servicex: SX
+  skimming: SKIM
+  coffea: COFFEA
+  cabinetry-pyhf: PYHF
+  combine: COMBINE
+  jax: JAX
+  coffea-casa: CASA
+  uchicago-af: UCAF
+  agc: AGC

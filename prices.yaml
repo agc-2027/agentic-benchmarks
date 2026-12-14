@@ -1,0 +1,9 @@
+# Token prices, in US dollars per million tokens, used to compute the cost of a run.
+# Take them from the provider's price page and note the date here when you change them.
+# A model with no entry gets no cost in its run record; its tokens are still recorded.
+#
+#   models:
+#     <model id>: {input: ..., output: ..., cache_read: ..., cache_write: ...}
+#
+# Prices as of: no prices entered yet
+models: {}

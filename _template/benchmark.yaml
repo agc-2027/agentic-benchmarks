@@ -7,3 +7,5 @@ status: draft
 version: 1
 # What the agent needs to reach: MCP servers, facility services, data
 services: []
+# Where it can run: local (a laptop with nothing else), or the name of a facility, such as coffea-casa
+runs_on: [local]

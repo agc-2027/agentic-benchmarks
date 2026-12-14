@@ -31,6 +31,9 @@ common/
   stats/         cabinetry-pyhf/  jax/
 checks/          comparison scripts shared by the benchmarks
 _template/       the files of one benchmark, to copy
+codes.yaml       the codes of stages and areas, for the code names
+prices.yaml      token prices, for the cost of a run
+src/, tests/     the suite that runs the benchmarks
 ```
 
 - The **experiment** is `cms` or `atlas`. `common` holds benchmarks tied to no experiment, such as a fit to a toy model.
@@ -64,35 +67,13 @@ common/stats/jax/1-toy-model-fit/      STAT_JAX_1
 - The number counts up within the area. It is never reused and never changed, and it says nothing about difficulty.
 - The descriptive name in the folder says what the agent achieves, not which tool it uses.
 
-| Stage folder | Code |
-| --- | --- |
-| `datasets` | `DATA` |
-| `ntuples` | `NTUP` |
-| `histograms` | `HIST` |
-| `stats` | `STAT` |
-| `facilities` | `FAC` |
-| `analyses` | `ANA` |
-
-| Area folder | Code |
-| --- | --- |
-| `dataset-finder` | `FINDER` |
-| `servicex` | `SX` |
-| `skimming` | `SKIM` |
-| `coffea` | `COFFEA` |
-| `cabinetry-pyhf` | `PYHF` |
-| `combine` | `COMBINE` |
-| `jax` | `JAX` |
-| `coffea-casa` | `CASA` |
-| `uchicago-af` | `UCAF` |
-| `agc` | `AGC` |
-
-A new area gets a row in this table before its first benchmark is added.
+The codes of the stages and areas are in [`codes.yaml`](codes.yaml). A new area gets a line there before its first benchmark is added.
 
 ## What a benchmark holds
 
 | File | Content |
 | --- | --- |
-| `benchmark.yaml` | code name, title, status, the services it needs, version |
+| `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run |
 | `README.md` | what it tests and why, for people |
 | `prompts/` | one or more wordings of the same question, `prompt1.txt`, `prompt2.txt`, ... |
 | `reference/` | the known answer. Agents are told not to open it |
@@ -114,9 +95,29 @@ A benchmark has one of three states:
 
 The `version` in `benchmark.yaml` goes up whenever the prompts, the reference or the check change, so results of different versions are not compared.
 
+## Where a benchmark runs
+
+`runs_on` in `benchmark.yaml` lists the places a benchmark can run: `local` for a laptop with nothing else, or the name of a facility, such as `coffea-casa`.
+A benchmark that works in both lists both.
+The prompts hold only the question. Where the agent works, and the rules it works under, are added by the suite when it starts a run, so one question is not written once per place.
+
+## The suite
+
+The Python package in `src/` runs benchmarks and records what the agent did.
+One run is one agent program with one model on one benchmark, with a unique run ID and its own working folder.
+Every run leaves one record: the tool calls and their errors, tokens, cost, the check verdict, and whether the agent touched a reference folder.
+Opening a reference counts as a failure.
+
+Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan.
+Not built yet: starting the agent programs (Claude Code, OpenCode, Codex), the command line, loading records into MLflow.
+
+```bash
+pixi run test
+```
+
 ## Adding a benchmark
 
-1. Choose the experiment, stage and area. Add the area to the code table if it is new.
+1. Choose the experiment, stage and area. Add the area to `codes.yaml` if it is new.
 2. Take the next free number in that area.
 3. Copy `_template/` to `<number>-<descriptive-name>/` and fill it in.
 4. Put comparison code that another benchmark could use in `checks/`.

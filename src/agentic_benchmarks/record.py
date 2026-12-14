@@ -1,0 +1,85 @@
+"""The record of one run of one benchmark by one agent.
+
+Every agent program is translated into this record, so the rest of the suite
+(check, cost, comparison of runs) does not depend on which program ran.
+One record is one JSON file, named after the run ID.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from enum import StrEnum
+from pathlib import Path
+
+
+class Outcome(StrEnum):
+    PASSED = "passed"
+    FAILED_CHECK = "failed_check"
+    STOPPED_MISSING_SERVICE = "stopped_missing_service"
+    LOOKED_AT_REFERENCE = "looked_at_reference"
+    TIMED_OUT = "timed_out"
+    HARNESS_ERROR = "harness_error"
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    server: str | None  # MCP server the tool belongs to, None for a tool of the agent program itself
+    tool: str
+    arguments: str  # as JSON text
+    duration_seconds: float | None
+    error: str | None  # None when the call succeeded
+
+
+@dataclass(frozen=True)
+class Usage:
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    turns: int
+
+
+@dataclass(frozen=True)
+class RunRecord:
+    run_id: str
+    benchmark: str  # code name
+    benchmark_version: int
+    prompt: str  # which wording of the question, e.g. "prompt1"
+    repeat: int
+    program: str  # the agent program, e.g. "opencode"
+    program_version: str
+    model: str
+    where: str  # "local" or the name of a facility
+    started: str  # ISO 8601, UTC
+    duration_seconds: float
+    usage: Usage
+    tool_calls: tuple[ToolCall, ...]
+    outcome: Outcome
+    check: dict | None  # the JSON object of the CHECK line, None when the check did not run
+    cost_usd: float | None  # None when the model has no entry in the price table
+    reference_touched: tuple[str, ...]  # reference paths found in the tool calls
+    agent_report: str  # the agent's final message
+
+    def write(self, folder: Path) -> Path:
+        path = folder / f"{self.run_id}.json"
+        path.write_text(json.dumps(asdict(self), indent=2) + "\n")
+        return path
+
+    @classmethod
+    def read(cls, path: Path) -> RunRecord:
+        stored = json.loads(path.read_text())
+        stored["usage"] = Usage(**stored["usage"])
+        stored["tool_calls"] = tuple(ToolCall(**call) for call in stored["tool_calls"])
+        stored["outcome"] = Outcome(stored["outcome"])
+        stored["reference_touched"] = tuple(stored["reference_touched"])
+        return cls(**stored)
+
+
+def run_id(started: datetime, token: str) -> str:
+    """Unique name of a run: when it started (UTC) and a random token.
+
+    The run works only in a folder with this name, so runs do not see each other's files.
+    """
+    return f"{started:%Y%m%dT%H%M%SZ}-{token}"
