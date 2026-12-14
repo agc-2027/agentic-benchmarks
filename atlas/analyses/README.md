@@ -2,4 +2,4 @@
 
 A whole analysis across several stages.
 
-No areas yet. Code names here start with `ATLAS_ANA_`.
+Code names here start with `ATLAS_ANA_`.

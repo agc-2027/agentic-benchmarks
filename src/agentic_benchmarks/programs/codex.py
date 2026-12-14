@@ -7,8 +7,8 @@ The output is one JSON event per line:
     turn.completed   the token usage of the turn
 Codex reports no cost and does not name the model in its output.
 
-Seen in a captured run: agent_message and command_execution items.
-Not seen yet: MCP tool calls and the events of a failed turn. Any item that is not a
+Covered by a captured run: agent_message and command_execution items.
+Not covered by one: MCP tool calls and the events of a failed turn. Any item that is not a
 message is recorded as a tool call named after its type, with the item's fields as arguments.
 """
 
@@ -29,7 +29,7 @@ class Codex(AgentProgram):
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_config is not None:
             # Codex takes its MCP servers from config.toml, not from a file given on the command line.
-            raise NotImplementedError("runs with MCP servers are not supported for Codex yet")
+            raise NotImplementedError("runs with MCP servers are not supported for Codex")
         return [
             "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
             "--model", request.model, request.prompt,

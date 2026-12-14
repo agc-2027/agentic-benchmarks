@@ -5,5 +5,5 @@
 #   models:
 #     <model id>: {input: ..., output: ..., cache_read: ..., cache_write: ...}
 #
-# Prices as of: no prices entered yet
+# Prices as of: <date of the last change>
 models: {}

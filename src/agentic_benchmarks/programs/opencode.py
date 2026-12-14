@@ -11,7 +11,7 @@ OpenCode does not name the model in its output.
 A shell command that exits with a non-zero code is reported with status "completed";
 the exit code is in the metadata. It is recorded here as a failed call, as for the other programs.
 
-Seen in a captured run: shell tool calls. Not seen yet: MCP tool calls and the error event.
+Covered by a captured run: shell tool calls. Not covered by one: MCP tool calls and the error event.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ class OpenCode(AgentProgram):
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_config is not None:
             # OpenCode takes its MCP servers from opencode.json in the project, not from the command line.
-            raise NotImplementedError("runs with MCP servers are not supported for OpenCode yet")
+            raise NotImplementedError("runs with MCP servers are not supported for OpenCode")
         return [
             "opencode", "run", "--format", "json", "--auto", "--archived",
             "--model", request.model, request.prompt,

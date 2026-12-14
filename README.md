@@ -39,7 +39,7 @@ src/, tests/     the suite that runs the benchmarks
 - The **experiment** is `cms` or `atlas`. `common` holds benchmarks tied to no experiment, such as a fit to a toy model.
 - The **stage** is the step of the workflow, in the order an analysis goes through them.
 - The **area** is the tool, the facility or the analysis the benchmark is about.
-- An area folder appears when its first benchmark does. Until then the stage folder says what belongs there.
+- An area folder exists once it holds a benchmark. The README of each stage folder lists its areas.
 
 | Stage | Covers |
 | --- | --- |
@@ -110,8 +110,15 @@ Opening a reference counts as a failure.
 
 An agent program is the command-line tool that drives a model. Each has one translator in `src/agentic_benchmarks/programs/`, which builds the command that starts it and reads what it printed.
 
-Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan, the translators for Claude Code, Codex and OpenCode.
-Not built yet: runs with MCP servers for Codex and OpenCode, the runner and its command line, loading records into MLflow.
+| Module | Does |
+| --- | --- |
+| `catalogue` | finds the benchmarks and works out their code names |
+| `record` | the record of one run, and the run ID |
+| `cost` | the token cost of a run, from `prices.yaml` |
+| `reference_scan` | finds tool calls that touched a reference folder |
+| `programs` | the translators for Claude Code, Codex and OpenCode |
+
+Runs with MCP servers work with Claude Code only.
 
 ```bash
 pixi run test
@@ -123,7 +130,3 @@ pixi run test
 2. Take the next free number in that area.
 3. Copy `_template/` to `<number>-<descriptive-name>/` and fill it in.
 4. Put comparison code that another benchmark could use in `checks/`.
-
-## Status
-
-No benchmarks yet.

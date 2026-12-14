@@ -2,4 +2,4 @@
 
 Event selection, weights and systematic variations, up to histograms.
 
-No areas yet. Code names here start with `ATLAS_HIST_`.
+Code names here start with `ATLAS_HIST_`.

@@ -2,7 +2,7 @@
 
 Delivering and reducing data: ServiceX transforms, skims.
 
-| Area | Code names | Benchmarks |
-| --- | --- | --- |
-| `servicex` | `CMS_NTUP_SX_<number>` | none yet |
-| `skimming` | `CMS_NTUP_SKIM_<number>` | none yet |
+| Area | Code names |
+| --- | --- |
+| `servicex` | `CMS_NTUP_SX_<number>` |
+| `skimming` | `CMS_NTUP_SKIM_<number>` |
