@@ -110,8 +110,8 @@ Opening a reference counts as a failure.
 
 An agent program is the command-line tool that drives a model. Each has one translator in `src/agentic_benchmarks/programs/`, which builds the command that starts it and reads what it printed.
 
-Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan, the Claude Code translator.
-Not built yet: the OpenCode and Codex translators, the runner and its command line, loading records into MLflow.
+Built so far: finding benchmarks and their code names, the run record, the cost, the reference scan, the Claude Code and Codex translators.
+Not built yet: the OpenCode translator, runs with MCP servers for Codex, the runner and its command line, loading records into MLflow.
 
 ```bash
 pixi run test
