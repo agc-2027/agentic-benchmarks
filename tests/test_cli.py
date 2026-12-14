@@ -199,6 +199,7 @@ class TestSelfCheck:
             "ok        timing of tool calls: 2 of 2 have a start and a duration",
             "ok        tokens: 12158 input, 292 output, 22784 read from cache",
             "ok        effort used: medium",
+            "absent    tokens of each request (not needed)",
             "absent    cost reported by the program (not needed)",
             "absent    model reported by the program (not needed)",
             "stand-in gives everything the suite needs",

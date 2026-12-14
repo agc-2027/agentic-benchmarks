@@ -31,7 +31,7 @@ from agentic_benchmarks.programs.base import (
     json_events,
     untimed,
 )
-from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, ToolCall, Usage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, RequestUsage, ToolCall, Usage
 
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
 # The workspace-write sandbox has no network unless asked for; an agent needs it to install packages.
@@ -63,15 +63,45 @@ class Codex(AgentProgram):
         The file is <sessions>/<year>/<month>/<day>/rollout-<time>-<thread id>.jsonl. Each
         turn_context entry in it names the model and the effort.
         """
+        for entry in self._session_entries(lines):
+            value = entry.get("payload", {}).get(what) if entry["type"] == "turn_context" else None
+            if isinstance(value, str):
+                return value
+        return NAME_NOT_AVAILABLE
+
+    def requests_used(self, lines: Sequence[PrintedLine]) -> tuple[RequestUsage, ...]:
+        """The tokens of each request, from the token_count entries of Codex's file of the session.
+
+        Each entry gives the usage of the last request. Codex counts cached tokens inside
+        its input tokens; here they are kept apart.
+        """
+        requests = []
+        for entry in self._session_entries(lines):
+            payload = entry.get("payload", {})
+            last = (payload.get("info") or {}).get("last_token_usage") if payload.get("type") == "token_count" else None
+            if isinstance(last, dict):
+                cached = last.get("cached_input_tokens", 0)
+                requests.append(
+                    RequestUsage(
+                        input_tokens=last.get("input_tokens", 0) - cached,
+                        output_tokens=last.get("output_tokens", 0),
+                        cache_read_tokens=cached,
+                        cache_write_tokens=last.get("cache_write_input_tokens", 0),
+                        long_cache_write_tokens=0,
+                    )
+                )
+        return tuple(requests)
+
+    def _session_entries(self, lines: Sequence[PrintedLine]) -> list[dict]:
+        """The entries of Codex's file of the session, empty when it cannot be found."""
         threads = [event.get("thread_id") for event, _ in json_events(lines) if event["type"] == "thread.started"]
         if not threads or not threads[0]:
-            return NAME_NOT_AVAILABLE
-        for session in self.sessions.rglob(f"rollout-*-{threads[0]}.jsonl"):
-            for entry, _ in json_events(untimed(session.read_text())):
-                value = entry.get("payload", {}).get(what) if entry["type"] == "turn_context" else None
-                if isinstance(value, str):
-                    return value
-        return NAME_NOT_AVAILABLE
+            return []
+        return [
+            entry
+            for session in self.sessions.rglob(f"rollout-*-{threads[0]}.jsonl")
+            for entry, _ in json_events(untimed(session.read_text()))
+        ]
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:

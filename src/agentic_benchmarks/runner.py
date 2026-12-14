@@ -27,12 +27,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from agentic_benchmarks.cost import Price, cost_usd
+from agentic_benchmarks.cost import Price, cost_of_requests
 from agentic_benchmarks.places import Place
 from agentic_benchmarks.plan import PlannedRun
 from agentic_benchmarks.programs.base import AgentProgram, PrintedLine, ProgramOutput, RunRequest, UnreadableOutput
 from agentic_benchmarks.prompt import build_prompt
-from agentic_benchmarks.record import NOT_AVAILABLE, Outcome, RunRecord, Usage, run_id
+from agentic_benchmarks.record import (
+    COST_FROM_PRICES,
+    COST_FROM_PROGRAM,
+    NAME_NOT_AVAILABLE,
+    NOT_AVAILABLE,
+    Outcome,
+    RunRecord,
+    Usage,
+    run_id,
+)
 from agentic_benchmarks.reference_scan import reference_paths_touched
 
 CHECK_SCRIPT = "check.py"
@@ -91,8 +100,18 @@ def run_one(
     ran_to_the_end = not timed_out and unreadable is None
     check = _check(planned.benchmark.folder / CHECK_SCRIPT, folder) if ran_to_the_end else None
     touched = reference_paths_touched(output.tool_calls)
+    # The price table lists a model under the name the program reports, which can be fuller than the name asked for.
     model_reported = program.model_used(lines)
-    price = settings.prices.get(planned.model)
+    price = settings.prices.get(model_reported, settings.prices.get(planned.model))
+    requests = program.requests_used(lines)
+    priced = cost_of_requests(requests, price) if price is not None else NOT_AVAILABLE
+    # The program's own figure comes first: it knows what it was charged. The price table fills in where it gives none.
+    if output.reported_cost_usd != NOT_AVAILABLE:
+        cost, cost_source = output.reported_cost_usd, COST_FROM_PROGRAM
+    elif priced != NOT_AVAILABLE:
+        cost, cost_source = priced, COST_FROM_PRICES
+    else:
+        cost, cost_source = NOT_AVAILABLE, NAME_NOT_AVAILABLE
 
     record = RunRecord(
         run_id=identifier,
@@ -115,7 +134,10 @@ def run_one(
         mcp_servers=output.mcp_servers,
         outcome=_outcome(timed_out, unreadable, touched, check),
         check=check,
-        cost_usd=cost_usd(output.usage, price) if price is not None else NOT_AVAILABLE,
+        requests=requests,
+        cost_usd=cost,
+        cost_source=cost_source,
+        priced_cost_usd=priced,
         reported_cost_usd=output.reported_cost_usd,
         reference_touched=touched,
         agent_report=unreadable if unreadable is not None else output.final_message,

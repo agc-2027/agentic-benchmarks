@@ -1,9 +1,53 @@
-# Token prices, in US dollars per million tokens, used to compute the cost of a run.
-# Take them from the provider's price page and note the date here when you change them.
-# A model with no entry gets no cost in its run record; its tokens are still recorded.
+# Token prices, in US dollars per million tokens, used to price each request of a run.
+# A model is listed under the name the agent program reports for it.
+# A model with no entry has no cost from this table; the tokens of its runs are still recorded.
+#
+# Source: the model catalogue at https://models.dev/api.json, read on 2026-12-14, for the
+# base rates and for the rates of a request above a context size.
+#
+# The catalogue has no rate for a cache write that is kept for a long time. The two
+# long_cache_write rates of claude-haiku-5-5 are twice its input rate, at each context size.
+# With them, pricing the requests of two real Claude Code runs gives the cost Claude Code
+# reports for those runs, to five decimals.
+#
+# A kind of token may be left out. A run that used tokens of that kind then has no cost from this table.
 #
 #   models:
-#     <model id>: {input: ..., output: ..., cache_read: ..., cache_write: ...}
-#
-# Prices as of: <date of the last change>
-models: {}
+#     <model>:
+#       input: ...
+#       output: ...
+#       cache_read: ...
+#       cache_write: ...           a cache write kept for a short time
+#       long_cache_write: ...      a cache write kept for a long time
+#       large_request:             the rates of a request above a context size
+#         above_context_tokens: ...
+#         input: ...
+models:
+  claude-haiku-5-5:
+    input: 0.1
+    output: 0.5
+    cache_read: 0.01
+    cache_write: 0.125
+    long_cache_write: 0.2
+    large_request:
+      above_context_tokens: 100000
+      input: 0.5
+      output: 2.5
+      cache_read: 0.05
+      cache_write: 0.625
+      long_cache_write: 1.0
+  gpt-5.6-luna:
+    input: 0.2
+    output: 1.2
+    cache_read: 0.02
+    cache_write: 0.25
+    large_request:
+      above_context_tokens: 272000
+      input: 0.4
+      output: 1.8
+      cache_read: 0.04
+      cache_write: 0.5
+  opencode/deepseek-v4.1-flash-free:
+    input: 0
+    output: 0
+    cache_read: 0
