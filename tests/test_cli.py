@@ -1,0 +1,140 @@
+"""Integration tests for the command line, on a small repository made for the test."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from agentic_benchmarks.cli import main
+from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
+from agentic_benchmarks.programs.codex import Codex
+from agentic_benchmarks.record import Outcome, RunRecord
+
+CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
+
+CHECK = """
+import argparse, json, pathlib, sys
+parser = argparse.ArgumentParser()
+parser.add_argument("--run")
+answer = pathlib.Path(parser.parse_args().run) / "answer.txt"
+passed = answer.exists() and answer.read_text().strip() == "4"
+print("CHECK " + json.dumps({"passed": passed}))
+sys.exit(0 if passed else 1)
+"""
+
+
+class StandIn(AgentProgram):
+    """Replays captured Codex output and writes the answer it was built with."""
+
+    name = "stand-in"
+    executable = sys.executable
+
+    def __init__(self, answer: str):
+        self.answer = answer
+
+    def command(self, request: RunRequest) -> list[str]:
+        script = f"import pathlib\nprint(pathlib.Path({str(CAPTURED)!r}).read_text())\npathlib.Path('answer.txt').write_text({self.answer!r})\n"
+        return [sys.executable, "-c", script]
+
+    def read_output(self, stdout: str) -> ProgramOutput:
+        return Codex().read_output(stdout)
+
+    def version(self) -> str:
+        return "9.9.9"
+
+
+def add_benchmark(root: Path, folder: str, code: str, runs_on: str) -> None:
+    path = root / folder
+    (path / "prompts").mkdir(parents=True)
+    (path / "prompts" / "prompt1.txt").write_text("Write 2 + 2 into answer.txt.\n")
+    (path / "check.py").write_text(CHECK)
+    (path / "benchmark.yaml").write_text(
+        f"code: {code}\ntitle: Add two numbers\nstatus: draft\nversion: 1\nservices: []\nruns_on: {runs_on}\n"
+    )
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    (tmp_path / "codes.yaml").write_text("stages: {stats: STAT, facilities: FAC}\nareas: {jax: JAX, coffea-casa: CASA}\n")
+    (tmp_path / "rules.md").write_text("Never open a reference folder.\n")
+    (tmp_path / "prices.yaml").write_text("models: {}\n")
+    (tmp_path / "places").mkdir()
+    (tmp_path / "places" / "local.yaml").write_text("text: You work on this machine.\n")
+    add_benchmark(tmp_path, "common/stats/jax/1-add", "STAT_JAX_1", "[local]")
+    add_benchmark(tmp_path, "cms/stats/jax/1-add", "CMS_STAT_JAX_1", "[local]")
+    add_benchmark(tmp_path, "cms/facilities/coffea-casa/1-session", "CMS_FAC_CASA_1", "[coffea-casa]")
+    return tmp_path
+
+
+class TestList:
+    def test_all_benchmarks_one_per_line(self, root, capsys):
+        assert main(["--root", str(root), "list"]) == 0
+        assert capsys.readouterr().out.splitlines() == [
+            "CMS_FAC_CASA_1   draft  coffea-casa  Add two numbers",
+            "CMS_STAT_JAX_1   draft  local        Add two numbers",
+            "STAT_JAX_1       draft  local        Add two numbers",
+        ]
+
+    def test_pattern_and_place(self, root, capsys):
+        assert main(["--root", str(root), "list", "CMS_*", "--place", "local"]) == 0
+        assert capsys.readouterr().out.splitlines() == ["CMS_STAT_JAX_1   draft  local        Add two numbers"]
+
+
+    def test_repository_without_benchmarks_lists_nothing(self, tmp_path, capsys):
+        (tmp_path / "codes.yaml").write_text("stages: {}\nareas: {}\n")
+        assert main(["--root", str(tmp_path), "list"]) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_pattern_that_matches_nothing_ends_with_a_message(self, root):
+        with pytest.raises(SystemExit, match="no benchmark matches 'CMS_NTUP_\\*'"):
+            main(["--root", str(root), "list", "CMS_NTUP_*"])
+
+
+class TestRun:
+    def test_pattern_runs_every_match_and_repeats(self, root, capsys):
+        code = main(
+            ["--root", str(root), "run", "*STAT_*", "--program", "stand-in", "--model", "model-a", "--repeats", "2"],
+            programs={"stand-in": StandIn("4")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 0
+        assert len(lines) == 5
+        assert [line.split()[1:] for line in lines[:4]] == [
+            ["CMS_STAT_JAX_1", "local", "stand-in", "model-a", "passed"],
+            ["CMS_STAT_JAX_1", "local", "stand-in", "model-a", "passed"],
+            ["STAT_JAX_1", "local", "stand-in", "model-a", "passed"],
+            ["STAT_JAX_1", "local", "stand-in", "model-a", "passed"],
+        ]
+        assert lines[4] == "4 runs: 4 passed"
+        records = sorted((root / "runs").glob("*.json"))
+        assert len(records) == 4
+        assert {RunRecord.read(path).outcome for path in records} == {Outcome.PASSED}
+        assert RunRecord.read(records[0]).program_version == "9.9.9"
+
+    def test_failed_run_gives_exit_code_1(self, root, capsys):
+        code = main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a"],
+            programs={"stand-in": StandIn("5")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 1
+        assert lines[0].split()[1:] == ["STAT_JAX_1", "local", "stand-in", "model-a", "failed_check"]
+        assert lines[1] == "1 runs: 1 failed_check"
+
+    def test_plan_file(self, root, capsys):
+        plan = root / "plan.yaml"
+        plan.write_text(
+            "benchmarks: [all]\nplaces: [local]\nagents:\n  - {program: stand-in, model: model-a}\nskills: [true, false]\n"
+        )
+        code = main(["--root", str(root), "run", "--plan", str(plan)], programs={"stand-in": StandIn("4")})
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 0
+        # 2 benchmarks run locally, each with and without skills
+        assert lines[-1] == "4 runs: 4 passed"
+        assert sorted(RunRecord.read(path).skills for path in (root / "runs").glob("*.json")) == [False, False, True, True]
+
+    def test_unknown_program_is_refused(self, root, capsys):
+        with pytest.raises(SystemExit, match="unknown program 'nope'"):
+            main(["--root", str(root), "run", "STAT_JAX_1", "--program", "nope", "--model", "model-a"], programs={})

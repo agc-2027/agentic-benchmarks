@@ -25,6 +25,7 @@ RESULT_FIELDS = ("id", "type", "status", "aggregated_output", "exit_code")
 
 class Codex(AgentProgram):
     name = "codex"
+    executable = "codex"
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:

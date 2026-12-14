@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6"]
 
+[project.scripts]
+agentic-benchmarks = "agentic_benchmarks.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentic_benchmarks"]
 
@@ -26,6 +29,7 @@ agentic-benchmarks = { path = ".", editable = true }
 
 [tool.pixi.tasks]
 test = "pytest"
+bench = "agentic-benchmarks"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

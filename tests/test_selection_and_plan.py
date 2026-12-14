@@ -41,6 +41,9 @@ class TestSelect:
     def test_place_keeps_only_benchmarks_that_run_there(self):
         assert select(ALL, ["all"], place="unl") == [CASA, COMBINE]
 
+    def test_all_of_nothing_is_nothing(self):
+        assert select([], ["all"]) == []
+
     def test_pattern_that_matches_nothing_is_an_error(self):
         with pytest.raises(SelectionError, match="no benchmark matches 'CMS_NTUP_\\*'"):
             select(ALL, ["CMS_STAT_*", "CMS_NTUP_*"])

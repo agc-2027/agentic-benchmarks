@@ -15,7 +15,7 @@ EVERYTHING = "all"
 
 
 class SelectionError(Exception):
-    """A pattern matches no benchmark."""
+    """A pattern other than "all" matches no benchmark."""
 
 
 def select(benchmarks: Iterable[Benchmark], patterns: Iterable[str], place: str | None = None) -> list[Benchmark]:
@@ -28,7 +28,7 @@ def select(benchmarks: Iterable[Benchmark], patterns: Iterable[str], place: str 
     for pattern in patterns:
         glob = "*" if pattern == EVERYTHING else pattern
         matches = [b for b in available if fnmatchcase(b.code, glob)]
-        if not matches:
+        if not matches and pattern != EVERYTHING:
             raise SelectionError(f"no benchmark matches '{pattern}'")
         chosen.update({b.code: b for b in matches})
     return [chosen[code] for code in sorted(chosen) if place is None or place in chosen[code].runs_on]

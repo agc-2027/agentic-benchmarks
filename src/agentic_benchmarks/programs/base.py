@@ -9,6 +9,7 @@ output into the same ProgramOutput. Nothing outside this package knows program d
 from __future__ import annotations
 
 import json
+import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -42,6 +43,7 @@ class AgentProgram(ABC):
     """Translator for one agent program."""
 
     name: str
+    executable: str  # the command that starts the program
 
     @abstractmethod
     def command(self, request: RunRequest) -> list[str]:
@@ -50,6 +52,11 @@ class AgentProgram(ABC):
     @abstractmethod
     def read_output(self, stdout: str) -> ProgramOutput:
         """Turn what the program printed into a ProgramOutput. Raises UnreadableOutput."""
+
+    def version(self) -> str:
+        """The first line of what `<executable> --version` prints."""
+        printed = subprocess.run([self.executable, "--version"], capture_output=True, text=True).stdout
+        return printed.strip().splitlines()[0]
 
 
 def json_events(stdout: str) -> list[dict]:

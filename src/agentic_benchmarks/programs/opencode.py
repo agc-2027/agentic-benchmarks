@@ -27,6 +27,7 @@ MILLISECONDS = 1000
 
 class OpenCode(AgentProgram):
     name = "opencode"
+    executable = "opencode"
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:

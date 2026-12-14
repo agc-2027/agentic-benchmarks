@@ -22,6 +22,7 @@ MCP_PREFIX = "mcp__"
 
 class ClaudeCode(AgentProgram):
     name = "claude-code"
+    executable = "claude"
 
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]

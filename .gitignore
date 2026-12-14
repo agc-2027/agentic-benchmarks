@@ -40,3 +40,6 @@ venv/
 # Claude Code: local configuration can end up holding a token
 .mcp.json
 .claude/settings.local.json
+
+# What the suite writes when it runs benchmarks
+runs/

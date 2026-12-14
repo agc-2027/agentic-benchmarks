@@ -36,6 +36,7 @@ _template/       the files of one benchmark, to copy
 codes.yaml       the codes of stages and areas, for the code names
 prices.yaml      token prices, for the cost of a run
 src/, tests/     the suite that runs the benchmarks
+runs/            what the suite writes when it runs; not kept in git
 ```
 
 - The **experiment** is `cms` or `atlas`. `common` holds benchmarks tied to no experiment, such as a fit to a toy model.
@@ -151,6 +152,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `selection` | chooses benchmarks by code name pattern |
 | `plan` | reads a run plan and lists every run it stands for |
 | `runner` | runs one benchmark once: run folder, prompt, agent program with a time limit, check, record |
+| `cli` | the command line |
 
 Runs with MCP servers work with Claude Code only.
 
@@ -183,6 +185,16 @@ repeats: 5
 ```
 
 A benchmark is left out at a place it does not run at.
+
+```bash
+pixi run bench list                                  # every benchmark: code name, status, places, title
+pixi run bench list "CMS_STAT_*" --place local
+pixi run bench run "CMS_STAT_*" --program claude-code --model <model> --repeats 5
+pixi run bench run CMS_STAT_PYHF_1 --program opencode --model <provider/model> --no-skills
+pixi run bench run --plan <plan>.yaml
+```
+
+The programs are `claude-code`, `codex` and `opencode`. Runs go to `runs/`. `run` exits with 0 only when every run passed.
 
 ## Adding a benchmark
 
