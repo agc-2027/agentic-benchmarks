@@ -1,2 +1,3 @@
 text: |
   You work on this machine, with a shell and no analysis facility.
+  Do not install anything into the Python of this machine. Create your own environment inside your folder, for example with `python -m venv` or `uv venv`, and install what you need there.

@@ -79,6 +79,7 @@ The codes of the stages and areas are in [`codes.yaml`](codes.yaml). A new area 
 | `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run |
 | `README.md` | what it tests and why, for people |
 | `prompts/` | one or more wordings of the same question, `prompt1.txt`, `prompt2.txt`, ... |
+| `inputs/` | files the agent starts from. The suite copies them into the folder of the run |
 | `reference/` | the known answer. Agents are told not to open it |
 | `check.py` | compares what the agent wrote with the reference. The suite starts it with `--run <folder of the run>` |
 

@@ -114,6 +114,18 @@ class TestRunOne:
         assert (runs / f"{record.run_id}.output.jsonl").read_text().startswith('{"type":"thread.started"')
         assert RunRecord.read(runs / f"{record.run_id}.json") == record
 
+    def test_inputs_of_the_benchmark_are_copied_into_the_run_folder(self, tmp_path, planned, settings):
+        inputs = planned.benchmark.folder / "inputs"
+        (inputs / "tables").mkdir(parents=True)
+        (inputs / "data.txt").write_text("7\n")
+        (inputs / "tables" / "more.txt").write_text("8\n")
+        program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text(str(int(open('data.txt').read()) - 3))\n")
+        record = run(planned, program, settings)
+        folder = settings.runs_folder / record.run_id
+        assert (folder / "data.txt").read_text() == "7\n"
+        assert (folder / "tables" / "more.txt").read_text() == "8\n"
+        assert record.outcome == Outcome.PASSED
+
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")
         record = run(planned, program, settings)

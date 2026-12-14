@@ -1,0 +1,6 @@
+{
+  "poi_val": 0.9590970748383565,
+  "poi_err": 0.08922973495754355,
+  "parameters": 34,
+  "produced_with": "cabinetry 0.6.0 and pyhf 0.7.6, from cabinetry_config.yml of the AGC CMS ttbar reference implementation, with bins merged in pairs from 110 GeV"
+}

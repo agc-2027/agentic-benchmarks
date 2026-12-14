@@ -1,0 +1,26 @@
+The file `histograms.root` in your folder holds the histograms of a measurement of top quark pair production with CMS 2015 open data. Build the statistical model described below with cabinetry and pyhf, fit it, and report the fitted ttbar normalisation.
+
+The histograms
+- Two regions: `4j1b` and `4j2b`. Every histogram has 25 bins from 50 to 550 GeV.
+- Five simulated samples: `ttbar`, `wjets`, `single_top_s_chan`, `single_top_t_chan`, `single_top_tW`.
+- Names: `<region>_<sample>` for the nominal histogram, `<region>_<sample>_<variation>` for a variation, `<region>_pseudodata` for the data to fit.
+
+The model
+- Both regions, from 110 GeV up, with neighbouring bins merged in pairs: 11 bins of 40 GeV.
+- The pseudodata is the data. The five samples are the prediction.
+- One free normalisation factor, `ttbar_norm`, on `ttbar`: nominal value 1, allowed from 0 to 10. It is the parameter of interest.
+- The statistical uncertainty of the simulated samples, per bin.
+- Uncertainties that change normalisation and shape, on `ttbar` only:
+  - `ME_var`, a single variation, made two-sided by symmetrising it around nominal;
+  - `PS_var`, a single variation, symmetrised in the same way;
+  - `scaleup` and `scaledown`, as the up and down variation of one uncertainty.
+- Uncertainties that change normalisation and shape, on every sample:
+  - `pt_scale_up`, a single variation, symmetrised;
+  - `pt_res_up`, a single variation, symmetrised;
+  - `btag_var_0`, `btag_var_1`, `btag_var_2`, `btag_var_3`: four uncertainties, each with an `_up` and a `_down` histogram.
+- One uncertainty that changes normalisation and shape, on `wjets` only: `scale_var`, with an `_up` and a `_down` histogram.
+- Luminosity: a normalisation uncertainty of 3 %, up and down, on every sample.
+
+The result
+- Fit the model to the pseudodata by maximum likelihood.
+- Write the fitted `ttbar_norm` and its uncertainty to `results.json` in your folder, as {"poi_val": <value>, "poi_err": <uncertainty>}.

@@ -1,6 +1,7 @@
 """Run one benchmark once with one agent program, and write its record.
 
 A run gets a folder named after its run ID, in which the agent works.
+The files in inputs/ of the benchmark are copied into it first.
 Next to that folder the runner keeps the prompt, the raw output of the program and the record:
 
     <runs>/<run id>/                what the agent wrote
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -32,6 +34,7 @@ from agentic_benchmarks.record import Outcome, RunRecord, Usage, run_id
 from agentic_benchmarks.reference_scan import reference_paths_touched
 
 CHECK_SCRIPT = "check.py"
+INPUTS_FOLDER = "inputs"
 CHECK_LINE = re.compile(r"^CHECK (\{.*\})\s*$", re.MULTILINE)
 NOTHING_READ = ProgramOutput(
     finished=False, final_message="", model=None, usage=Usage(0, 0, 0, 0, 0), tool_calls=(), reported_cost_usd=None, mcp_servers={}
@@ -59,6 +62,9 @@ def run_one(
     identifier = run_id(started, token)
     folder = settings.runs_folder / identifier
     folder.mkdir(parents=True)
+    inputs = planned.benchmark.folder / INPUTS_FOLDER
+    if inputs.is_dir():
+        shutil.copytree(inputs, folder, dirs_exist_ok=True)
 
     prompt = build_prompt(rules, place, planned.benchmark, planned.prompt, identifier)
     (settings.runs_folder / f"{identifier}.prompt.md").write_text(prompt)
