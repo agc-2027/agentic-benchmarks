@@ -2,8 +2,9 @@
 
     python check.py --run <folder of the run>
 
-The histograms are fixed, so the fit has no randomness. The tolerance allows for a
-different minimiser and for small differences in how a correct model is built.
+The histograms are fixed, so the fit has no randomness. The tolerance allows for the
+minimiser: for the same model, Minuit's uncertainty on the parameter of interest lies
+between 0.0892 and 0.0930, depending on its strategy and on the order of the parameters.
 """
 
 from __future__ import annotations

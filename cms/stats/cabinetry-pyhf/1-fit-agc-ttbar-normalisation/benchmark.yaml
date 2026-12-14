@@ -1,7 +1,7 @@
 code: CMS_STAT_PYHF_1
 title: Build the AGC ttbar model from histograms and fit the ttbar normalisation
 # draft | validated | runnable
-status: draft
+status: validated
 # Goes up whenever the prompts, the reference or the check change
 version: 1
 # What the agent needs to reach: MCP servers, facility services, data

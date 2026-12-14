@@ -24,6 +24,10 @@ The suite copies it into the folder of the run.
 `reference/fit.json` holds the fit of the reference implementation's own model, `cabinetry_config.yml`, to this file, with bins merged in pairs from 110 GeV, using cabinetry 0.6.0 and pyhf 0.7.6.
 The model has 34 parameters. The histograms are fixed, so the fit has no randomness.
 
+The fitted value is stable: it moves by 0.0001 between minimiser settings.
+The uncertainty is not: for the same model and the same minimum, Minuit gives between 0.0892 and 0.0930, depending on its strategy setting and on the order of the parameters, which follows from their names.
+The tolerance of the check covers that range.
+
 ## Check
 
 ```bash
