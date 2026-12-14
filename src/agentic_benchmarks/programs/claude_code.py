@@ -54,18 +54,16 @@ class ClaudeCode(AgentProgram):
         """The effort of the assistant turns in Claude Code's transcript of the session.
 
         The transcript is <projects>/<folder of the run>/<session id>.jsonl. Each assistant
-        turn in it names its effort. Turns at different efforts are all named, in order.
+        turn in it names its effort.
         """
         sessions = [event.get("session_id") for event, _ in json_events(lines) if event.get("subtype") == "init"]
         if not sessions or not sessions[0]:
             return NAME_NOT_AVAILABLE
-        efforts: list[str] = []
         for transcript in self.projects.glob(f"*/{sessions[0]}.jsonl"):
             for entry, _ in json_events(untimed(transcript.read_text())):
-                effort = entry.get("effort")
-                if entry.get("type") == "assistant" and isinstance(effort, str) and effort not in efforts:
-                    efforts.append(effort)
-        return ", ".join(efforts) if efforts else NAME_NOT_AVAILABLE
+                if entry.get("type") == "assistant" and isinstance(entry.get("effort"), str):
+                    return entry["effort"]
+        return NAME_NOT_AVAILABLE
 
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]

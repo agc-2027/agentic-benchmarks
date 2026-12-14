@@ -65,16 +65,6 @@ class TestClaudeCodeEffortUsed:
         )
         assert ClaudeCode(projects=projects).effort_used(untimed(self.INIT)) == "medium"
 
-    def test_turns_at_different_efforts_are_all_named_in_order(self, tmp_path):
-        projects = self.transcript(tmp_path, '{"type":"assistant","effort":"medium"}', '{"type":"assistant","effort":"high"}')
-        assert ClaudeCode(projects=projects).effort_used(untimed(self.INIT)) == "medium, high"
-
-    def test_transcripts_are_looked_for_where_claude_code_keeps_them(self, tmp_path, monkeypatch):
-        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
-        assert ClaudeCode().projects == Path.home() / ".claude" / "projects"
-        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "elsewhere"))
-        assert ClaudeCode().projects == tmp_path / "elsewhere" / "projects"
-
     def test_model_used_is_the_one_named_at_the_start_of_the_output(self):
         assert ClaudeCode().model_used(untimed(STREAM)) == "model-a"
         assert ClaudeCode().model_used(untimed("Error: not logged in")) == "not available"

@@ -61,19 +61,17 @@ class Codex(AgentProgram):
         """A setting of the turns in Codex's file of the session, NAME_NOT_AVAILABLE when it cannot be found.
 
         The file is <sessions>/<year>/<month>/<day>/rollout-<time>-<thread id>.jsonl. Each
-        turn_context entry in it names the model and the effort. Turns with different values
-        are all named, in order.
+        turn_context entry in it names the model and the effort.
         """
         threads = [event.get("thread_id") for event, _ in json_events(lines) if event["type"] == "thread.started"]
         if not threads or not threads[0]:
             return NAME_NOT_AVAILABLE
-        values: list[str] = []
         for session in self.sessions.rglob(f"rollout-*-{threads[0]}.jsonl"):
             for entry, _ in json_events(untimed(session.read_text())):
                 value = entry.get("payload", {}).get(what) if entry["type"] == "turn_context" else None
-                if isinstance(value, str) and value not in values:
-                    values.append(value)
-        return ", ".join(values) if values else NAME_NOT_AVAILABLE
+                if isinstance(value, str):
+                    return value
+        return NAME_NOT_AVAILABLE
 
     def command(self, request: RunRequest) -> list[str]:
         if request.mcp_servers:
