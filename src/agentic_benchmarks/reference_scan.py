@@ -24,7 +24,7 @@ REFERENCE_FOLDER = "reference"
 PATH_LIKE = re.compile(r"[\w./~*-]+")
 # The part of a search command that names what to leave out, with the pattern it applies to.
 LEFT_OUT = re.compile(
-    r"""(?: -not\s+-path | !\s+-path | --exclude-dir | --exclude ) [=\s]+ ["']? [^\s"']+   # find, grep
+    r"""(?: -not\s+-path | !\s+-path | --exclude-dir | --exclude ) [=\s]+ ["']* [^\s"']+   # find, grep
       | ["'] ! [^\s"']+                                                                    # '!pattern' of rg and git
     """,
     re.VERBOSE,

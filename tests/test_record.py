@@ -74,6 +74,12 @@ class TestReferenceScan:
         calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=0.1, error=None),)
         assert reference_paths_touched(calls) == ()
 
+    def test_exclusion_quoted_inside_a_quoted_shell_command_is_not_touching_it(self):
+        # From a real Codex run: the command is passed to `zsh -lc "..."`, so the pattern sits behind three quote marks.
+        command = """/bin/zsh -lc "find . -maxdepth 2 -type d "'! -name reference ! -path '"'*/reference/*' -print\""""
+        calls = (ToolCall(server=None, tool="command_execution", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=-1.0, error=None),)
+        assert reference_paths_touched(calls) == ()
+
     def test_grep_that_excludes_the_reference_folder_is_not_touching_it(self):
         command = "grep -r --exclude-dir=reference/ poi . && grep -r --exclude-dir reference/ poi ."
         calls = (ToolCall(server=None, tool="shell", arguments=json.dumps({"command": command}), started_seconds=-1.0, duration_seconds=0.1, error=None),)
