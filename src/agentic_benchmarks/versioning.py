@@ -22,6 +22,8 @@ from pathlib import Path
 
 import yaml
 
+from agentic_benchmarks.catalogue import TEMPLATE
+
 DESCRIPTION = "benchmark.yaml"
 DECIDES_A_RESULT = ("prompts/", "inputs/", "reference/", "places/", "check.py")
 DECIDES_A_RESULT_IN_DESCRIPTION = ("checked",)
@@ -54,6 +56,8 @@ def changed_without_new_version(root: Path, base: str) -> list[str]:
 
 def _benchmark_of(root: Path, changed: str) -> str | None:
     """The folder of the benchmark that the file `changed` belongs to, None when it belongs to none."""
+    if TEMPLATE in Path(changed).parts:
+        return None
     for folder in Path(changed).parents:
         if (root / folder / DESCRIPTION).is_file():
             return folder.as_posix()

@@ -112,6 +112,17 @@ class TestChangedWithoutNewVersion:
             f"{BENCHMARK}: prompts/prompt1.txt changed, version is still 1",
         ]
 
+    def test_template_is_not_a_benchmark(self, repository):
+        git(repository, "checkout", "-q", "main")
+        write_benchmark(repository, "_template", version=1)
+        (repository / "_template" / "check.py").write_text("a\n")
+        commit(repository)
+        git(repository, "checkout", "-q", "-b", "template-work")
+        (repository / "_template" / "check.py").write_text("b\n")
+        write_benchmark(repository, "_template", version=1, checked="{result: {}}")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == []
+
     def test_file_outside_any_benchmark_is_not_this_check_s_business(self, repository):
         (repository / "rules.md").write_text("New rules.\n")
         commit(repository)
