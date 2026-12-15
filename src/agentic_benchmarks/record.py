@@ -66,6 +66,7 @@ class RunRecord:
     run_id: str
     benchmark: str  # code name
     benchmark_version: int
+    suite_version: int  # the version of what every benchmark shares: rules, places, the prompt, the comparison
     prompt: str  # which wording of the question, e.g. "prompt1"
     repeat: int
     program: str  # the agent program, e.g. "opencode"

@@ -159,6 +159,7 @@ class TestRunRecord:
             run_id="20261214T090507Z-a1b2c3d4",
             benchmark="CMS_STAT_JAX_1",
             benchmark_version=2,
+            suite_version=5,
             prompt="prompt1",
             repeat=3,
             program="opencode",

@@ -154,6 +154,7 @@ def _arguments(arguments: str) -> object:
 def _parameters(record: RunRecord) -> dict[str, object]:
     return {
         "benchmark_version": record.benchmark_version,
+        "suite_version": record.suite_version,
         "prompt": record.prompt,
         "repeat": record.repeat,
         "program": record.program,

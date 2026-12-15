@@ -1,0 +1,10 @@
+# The version of what every benchmark shares and that decides a result:
+#
+#   rules.md                                the rules every agent works under
+#   places/                                 what an agent is told about a place, and the MCP servers it gets there
+#   src/agentic_benchmarks/prompt.py        how the prompt of a run is put together
+#   src/agentic_benchmarks/checking.py      how numbers are compared, and the tolerances every number has
+#
+# Raise it by one with any change to those. Every run record keeps it, so runs made
+# under different rules can be told apart. `bench versions` checks it.
+version: 1

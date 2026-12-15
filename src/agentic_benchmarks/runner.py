@@ -62,6 +62,7 @@ class RunSettings:
     timeout_seconds: int  # wall-clock limit of the agent program
     prices: dict[str, Price]  # by model
     prices_as_of: str  # the day the rates of the price table last changed
+    suite_version: int  # the version of what every benchmark shares
 
 
 def run_one(
@@ -129,6 +130,7 @@ def run_one(
         run_id=identifier,
         benchmark=planned.benchmark.code,
         benchmark_version=planned.benchmark.version,
+        suite_version=settings.suite_version,
         prompt=planned.prompt,
         repeat=planned.repeat,
         program=program.name,
