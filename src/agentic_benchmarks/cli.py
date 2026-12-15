@@ -6,6 +6,7 @@
     agentic-benchmarks mlflow
     agentic-benchmarks selfcheck --program PROGRAM --model MODEL [--effort EFFORT]
     agentic-benchmarks prices
+    agentic-benchmarks versions [--base COMMIT]
 
 A pattern is a code name with * for any part, or "all". Runs go to the runs/ folder of the repository.
 The exit code of `run` is 0 only when every run passed.
@@ -37,6 +38,7 @@ from agentic_benchmarks.runner import RunSettings, run_one
 from agentic_benchmarks.selection import SelectionError, select
 from agentic_benchmarks.selfcheck import self_check
 from agentic_benchmarks.tracking import load_records, store_address
+from agentic_benchmarks.versioning import changed_without_new_version
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
 RUNS_FOLDER = "runs"
@@ -72,6 +74,9 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
     pricing.add_argument("--catalogue", default=CATALOGUE, help="address of the catalogue")
     pricing.add_argument("--today", default=date.today().isoformat(), help="the day to write if a rate changed")
 
+    versions = commands.add_parser("versions", help="check that every changed benchmark has a higher version")
+    versions.add_argument("--base", default="origin/main", help="the commit to compare with (default: origin/main)")
+
     checking = commands.add_parser("selfcheck", help="check that an agent program still gives the suite what it needs")
     checking.add_argument("--program", required=True, help=f"agent program: {', '.join(programs)}")
     checking.add_argument("--model", required=True)
@@ -88,6 +93,8 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
         return _selfcheck(args, programs)
     if args.command == "prices":
         return _prices(args)
+    if args.command == "versions":
+        return _versions(args)
     try:
         benchmarks = discover(args.root)
         if args.command == "list":
@@ -95,6 +102,17 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
         return _run(args, benchmarks, programs)
     except (CatalogueError, SelectionError, PromptError) as error:
         raise SystemExit(str(error)) from error
+
+
+def _versions(args: argparse.Namespace) -> int:
+    found = changed_without_new_version(args.root, args.base)
+    for line in found:
+        print(line)
+    if found:
+        print(f"{len(found)} change{'s' if len(found) != 1 else ''} need{'' if len(found) != 1 else 's'} a higher version in benchmark.yaml")
+        return 1
+    print("every changed benchmark has a higher version")
+    return 0
 
 
 def _prices(args: argparse.Namespace) -> int:
