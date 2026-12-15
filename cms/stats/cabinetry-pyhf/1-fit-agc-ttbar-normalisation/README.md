@@ -24,7 +24,7 @@ The suite copies it into the folder of the run.
 `reference/fit.json` holds the fit of the reference implementation's own model, `cabinetry_config.yml`, to this file, with bins merged in pairs from 110 GeV, using cabinetry 0.6.0 and pyhf 0.7.6.
 The model has 34 parameters. The histograms are fixed, so the fit has no randomness.
 
-The fitted value is stable between minimiser settings; its uncertainty is not. The tolerance on the uncertainty covers that spread, and the tolerance on the value is ten times tighter: a value further from the reference comes from a different model, not from the minimiser. The numbers are in `reference/README.md`.
+The fitted value is stable between minimiser settings, so it has the tolerances every number has. Its uncertainty is not stable, so it has wider ones. `reference/README.md` has the fits that show by how much each moves.
 
 ## Check
 
@@ -36,4 +36,4 @@ It reads `results.json` from the run folder.
 
 ## Passed when
 
-the `CHECK` line says `"passed": true`: the value is within 0.001 of the reference and the uncertainty within 0.01. The tolerance is in `benchmark.yaml`. The line also gives the distance of each number from the reference.
+the `CHECK` line says `"passed": true`: both numbers are exact. `benchmark.yaml` lists the two numbers and their tolerances. The line also says whether the run is close, and gives the distance of each number from the reference.

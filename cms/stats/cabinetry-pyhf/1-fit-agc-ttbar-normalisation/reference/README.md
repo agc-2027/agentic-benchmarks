@@ -14,4 +14,4 @@ Fitting one and the same model with Minuit at two strategy settings, and with th
 | an agent's, same model with other parameter names | strategy 2 | 0.958974 | 0.0893 |
 
 All four reach the same minimum. The value moves by 0.0001 and the uncertainty by 0.004.
-That is why the tolerance in `benchmark.yaml` is 0.001 on the value and 0.01 on the uncertainty.
+The value moves by 0.01 % of itself, so it keeps the tolerances every number has. The uncertainty moves by 4.3 % of itself, so `benchmark.yaml` gives it 5 % for exact and 10 % for close.

@@ -36,7 +36,14 @@ def record(run_id: str, benchmark: str, outcome: Outcome, cost: float) -> RunRec
         ),
         mcp_servers={"cms-af": "connected"},
         outcome=outcome,
-        check={"passed": outcome == Outcome.PASSED, "distance": {"poi_val": 0.0005, "poi_err": 0.004}},
+        check={
+            "passed": outcome == Outcome.PASSED,
+            "close": True,
+            "numbers": {
+                "poi_val": {"got": 0.9596, "reference": 0.9591, "distance": 0.0005, "relative_distance": 0.00052, "exact": True, "close": True},
+                "poi_err": {"got": 0.0932, "reference": 0.0892, "distance": 0.004, "relative_distance": 0.045, "exact": True, "close": True},
+            },
+        },
         requests=(
             RequestUsage(input_tokens=700, output_tokens=200, cache_read_tokens=2000, cache_write_tokens=300, long_cache_write_tokens=500),
             RequestUsage(input_tokens=500, output_tokens=140, cache_read_tokens=3000, cache_write_tokens=0, long_cache_write_tokens=0),
@@ -113,8 +120,11 @@ class TestLoadRecords:
             "tool_calls": 2.0,
             "tool_errors": 1.0,
             "reference_paths_touched": 0.0,
+            "close": 1.0,
             "distance_poi_val": 0.0005,
+            "relative_distance_poi_val": 0.00052,
             "distance_poi_err": 0.004,
+            "relative_distance_poi_err": 0.045,
             "requests": 2.0,
             "cost_usd": 0.02,
             "priced_cost_usd": 0.05,

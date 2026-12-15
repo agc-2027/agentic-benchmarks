@@ -19,8 +19,9 @@ import argparse, json, pathlib, sys
 parser = argparse.ArgumentParser()
 parser.add_argument("--run")
 answer = pathlib.Path(parser.parse_args().run) / "answer.txt"
-passed = answer.exists() and answer.read_text().strip() == "4"
-print("CHECK " + json.dumps({"passed": passed}))
+given = answer.read_text().strip() if answer.exists() else ""
+passed = given == "4"
+print("CHECK " + json.dumps({"passed": passed, "close": given in ("4", "4.1")}))
 sys.exit(0 if passed else 1)
 """
 
@@ -122,6 +123,16 @@ class TestRun:
         assert code == 1
         assert lines[0].split()[1:] == ["STAT_JAX_1", "local", "stand-in", "model-a", "failed_check"]
         assert lines[1] == "1 runs: 1 failed_check"
+
+    def test_run_that_failed_but_was_close_says_so(self, root, capsys):
+        code = main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a"],
+            programs={"stand-in": StandIn("4.1")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 1
+        assert lines[0].endswith("failed_check  [close]")
+        assert lines[1] == "1 runs: 1 failed_check; 1 close without passing"
 
     def test_plan_file(self, root, capsys):
         plan = root / "plan.yaml"

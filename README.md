@@ -30,7 +30,6 @@ atlas/
 common/
   stats/         cabinetry-pyhf/  jax/
   facilities/    discovery/  sessions/  notebooks/  batch/  scaling/
-checks/          comparison scripts shared by the benchmarks
 places/          one file per place a benchmark can run at
 rules.md         the rules every agent works under
 _template/       the files of one benchmark, to copy
@@ -79,7 +78,7 @@ The codes of the stages and areas are in [`codes.yaml`](codes.yaml). A new area 
 
 | File | Content |
 | --- | --- |
-| `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run, and the tolerance of its check |
+| `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run, and the numbers its check compares |
 | `README.md` | what it tests and why, for people |
 | `prompts/` | one or more wordings of the same question, `prompt1.txt`, `prompt2.txt`, ... |
 | `inputs/` | files the agent starts from. The suite copies them into the folder of the run |
@@ -92,7 +91,23 @@ The check ends with one line that an agent can read, and exits with 0 only when 
 CHECK {"passed": true, ...}
 ```
 
-A check that compares numbers takes its tolerance from `benchmark.yaml`, and reports under `distance` how far each number was from the reference. The suite keeps those distances with the run, and MLflow shows them as `distance_<name>`, so another tolerance can be applied to old runs without running them again. Changing the tolerance changes what passes, so it raises the version.
+A benchmark whose answer is numbers lists them under `checked` in `benchmark.yaml`, and its `check.py` is three lines that call the shared comparison in `agentic_benchmarks.checking`. Only the listed numbers are judged, each at two levels, as a fraction of the reference:
+
+| Level | A number has it when it is within | Means |
+| --- | --- | --- |
+| exact | 0.1 % of the reference | the answer is the reference, up to what cannot be reproduced |
+| close | 3 % of the reference | a reasonable answer that differs in a detail |
+
+```yaml
+checked:
+  poi_val: {}                          # the tolerances every number has
+  # The minimiser alone moves the uncertainty by 4.3 % for one and the same model.
+  poi_err: {exact: 5 %, close: 10 %}
+```
+
+Every number of every benchmark has those two tolerances. A benchmark can give a number other ones, written as percentages, with the reason on the line above: that is for a number a correct answer cannot reproduce to 0.1 %.
+A run is exact when every listed number is exact, and close when every one is at least close. `"passed"` in the `CHECK` line, and so the outcome of the run, follows exact. The line also says whether the run is close, and how far each number was from the reference.
+The suite keeps all of that with the run. MLflow shows `close`, `distance_<name>` and `relative_distance_<name>`, so another tolerance can be applied to old runs without running them again. Changing what is checked, or a tolerance, changes what passes, so it raises the version.
 
 A benchmark has one of three states:
 
@@ -152,7 +167,7 @@ A run leaves four things in the runs folder:
 | Outcome | Meaning |
 | --- | --- |
 | `passed` | the check passed |
-| `failed_check` | the check did not pass, or printed no verdict |
+| `failed_check` | the check did not pass, or printed no verdict. `run` marks such a run `[close]` when its answer was close |
 | `looked_at_reference` | a tool call touched a reference folder, whatever the check says |
 | `timed_out` | the agent program was stopped at the time limit |
 | `harness_error` | the output of the agent program could not be read |
@@ -174,6 +189,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `tracking` | loads the run records into MLflow |
 | `selfcheck` | checks that an agent program still gives the suite what it needs |
 | `price_update` | brings the price table up to date with the model catalogue |
+| `checking` | compares the numbers of an answer with a reference, at the two levels |
 | `cli` | the command line |
 
 Runs with MCP servers work with Claude Code only.
@@ -291,4 +307,4 @@ The store is the folder `mlflow/`. Loading is safe to repeat: a record is loaded
 1. Choose the experiment, stage and area. Add the area to `codes.yaml` if it is new.
 2. Take the next free number in that area.
 3. Copy `_template/` to `<number>-<descriptive-name>/` and fill it in.
-4. Put comparison code that another benchmark could use in `checks/`.
+4. If the answer is numbers, list them under `checked`. Comparison code that another benchmark could use goes into the suite, next to `checking`.
