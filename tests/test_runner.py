@@ -145,9 +145,11 @@ class TestRunOne:
         )
         record = run(planned, stand_in(tmp_path, body), settings)
         (call,) = record.tool_calls
-        # started about 0.5 s into the run and ran for about 1.0 s; the margins allow for a slow machine
-        assert 0.5 <= call.started_seconds < 1.5
-        assert 1.0 <= call.duration_seconds < 2.0
+        # started about 0.5 s into the run; the upper margin allows for a slow start of the stand-in
+        assert 0.5 <= call.started_seconds < 2.5
+        # ran for 1.0 s. A duration is the time between reading two lines, and reading the first one
+        # can be late by a few milliseconds, so the measured duration can come out just under 1.0 s.
+        assert 0.9 <= call.duration_seconds < 2.0
         times = [float(line) for line in (settings.runs_folder / f"{record.run_id}.times.txt").read_text().splitlines()]
         assert len(times) == 3 and times[0] == pytest.approx(call.started_seconds, abs=0.001)
 
