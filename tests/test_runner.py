@@ -81,7 +81,7 @@ def planned(tmp_path: Path) -> PlannedRun:
 def settings(tmp_path: Path) -> RunSettings:
     # Invented prices, in US dollars per million tokens.
     prices = {"model-a": Price(Rates(input=2.0, output=10.0, cache_read=0.25, cache_write=3.0))}
-    return RunSettings(runs_folder=tmp_path / "runs", timeout_seconds=20, prices=prices)
+    return RunSettings(runs_folder=tmp_path / "runs", timeout_seconds=20, prices=prices, prices_as_of="2026-12-01")
 
 
 def run(planned, program, settings, token="a1b2c3d4") -> RunRecord:
@@ -105,6 +105,7 @@ class TestRunOne:
         assert record.usage == Usage(input_tokens=12158, output_tokens=292, cache_read_tokens=22784, cache_write_tokens=0, turns=1)
         # the stand-in reports no cost and no tokens per request, so the run has no cost
         assert (record.cost_usd, record.cost_source, record.priced_cost_usd, record.requests) == (-1.0, "not available", -1.0, ())
+        assert record.prices_as_of == "2026-12-01"
         assert [call.tool for call in record.tool_calls] == ["command_execution", "command_execution"]
         assert record.reference_touched == ()
         assert record.agent_report.startswith("Files in the folder:")
@@ -206,6 +207,7 @@ class TestRunOne:
             runs_folder=settings.runs_folder,
             timeout_seconds=20,
             prices={"model-a-20261201": Price(Rates(input=7.0, output=1.0, cache_read=1.0))},
+            prices_as_of="2026-12-01",
         )
         record = run(planned, UsedTheFullName(script), priced)
         assert (record.model, record.model_reported) == ("model-a", "model-a-20261201")
@@ -230,7 +232,7 @@ class TestRunOne:
 
     def test_program_that_runs_too_long_is_timed_out(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, "import time\ntime.sleep(30)\n")
-        short = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=1, prices=settings.prices)
+        short = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=1, prices=settings.prices, prices_as_of="2026-12-01")
         record = run(planned, program, short)
         assert record.outcome == Outcome.TIMED_OUT
         assert record.usage == Usage(0, 0, 0, 0, 0)
@@ -250,7 +252,7 @@ class TestRunOne:
 
         script = tmp_path / "stand_in.py"
         script.write_text(REPLAY + "pathlib.Path('answer.txt').write_text('4')\n")
-        unpriced = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=20, prices={})
+        unpriced = RunSettings(runs_folder=settings.runs_folder, timeout_seconds=20, prices={}, prices_as_of="2026-12-01")
         record = run(planned, GivesRequests(script), unpriced)
         assert (record.cost_usd, record.cost_source, record.priced_cost_usd) == (-1.0, "not available", -1.0)
 

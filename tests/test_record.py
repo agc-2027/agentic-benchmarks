@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_benchmarks.cost import Price, Rates, cost_of_requests, load_prices
+from agentic_benchmarks.cost import Price, Rates, cost_of_requests, load_prices, prices_as_of
 from agentic_benchmarks.record import Outcome, RequestUsage, RunRecord, ToolCall, Usage, run_id
 from agentic_benchmarks.reference_scan import reference_paths_touched
 
@@ -83,6 +83,17 @@ class TestCost:
             "    large_request: {above_context_tokens: 600000, input: 4.0, output: 20.0, cache_read: 0.5, cache_write: 6.0, long_cache_write: 8.0}\n"
         )
         assert load_prices(table) == {"model-a": Price(self.RATES, large_request_above_tokens=600_000, large_request_rates=self.LARGE)}
+
+    def test_entry_in_the_catalogue_is_not_a_rate(self, tmp_path: Path):
+        table = tmp_path / "prices.yaml"
+        table.write_text("as_of: 2026-12-01\nmodels:\n  model-free: {catalogue: provider/model-free, input: 0, output: 0, cache_read: 0}\n")
+        assert load_prices(table) == {"model-free": Price(Rates(input=0, output=0, cache_read=0))}
+        assert prices_as_of(table) == "2026-12-01"
+
+    def test_table_without_a_date_says_not_available(self, tmp_path: Path):
+        table = tmp_path / "prices.yaml"
+        table.write_text("models: {}\n")
+        assert prices_as_of(table) == "not available"
 
     def test_empty_price_table_has_no_models(self, tmp_path: Path):
         table = tmp_path / "prices.yaml"
@@ -171,6 +182,7 @@ class TestRunRecord:
             cost_usd=5.1,
             cost_source="program",
             priced_cost_usd=5.3,
+            prices_as_of="2026-12-01",
             reported_cost_usd=5.1,
             reference_touched=(),
             agent_report="I stopped at step 2.",

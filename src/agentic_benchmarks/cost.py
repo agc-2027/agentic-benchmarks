@@ -7,8 +7,10 @@ are added. Pricing the totals of the run at one rate gives too little.
 
 The price table is a YAML file with one entry per model, in US dollars per million tokens:
 
+    as_of: <the day the rates last changed>
     models:
       <model>:
+        catalogue: <provider>/<model>    optional: its entry in the model catalogue, for `bench prices`
         input: ...
         output: ...
         cache_read: ...
@@ -33,9 +35,11 @@ from pathlib import Path
 
 import yaml
 
-from agentic_benchmarks.record import NOT_AVAILABLE, RequestUsage
+from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, RequestUsage
 
 TOKENS_PER_PRICE_UNIT = 1_000_000
+# What a model's entry holds besides its base rates.
+NOT_RATES = ("large_request", "catalogue")
 
 
 @dataclass(frozen=True)
@@ -64,9 +68,14 @@ def load_prices(path: Path) -> dict[str, Price]:
     for model, listed in table["models"].items():
         large = dict(listed.get("large_request") or {})
         above = large.pop("above_context_tokens", None)
-        base = {kind: rate for kind, rate in listed.items() if kind != "large_request"}
+        base = {kind: rate for kind, rate in listed.items() if kind not in NOT_RATES}
         prices[model] = Price(Rates(**base), above, Rates(**large) if large else None)
     return prices
+
+
+def prices_as_of(path: Path) -> str:
+    """The day the rates of the price table last changed, NAME_NOT_AVAILABLE when the table does not say."""
+    return str(yaml.safe_load(path.read_text()).get("as_of", NAME_NOT_AVAILABLE))
 
 
 def cost_of_requests(requests: Sequence[RequestUsage], price: Price) -> float:

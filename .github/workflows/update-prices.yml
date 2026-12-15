@@ -1,0 +1,43 @@
+# Once a week, bring prices.yaml up to date with the model catalogue and open a pull
+# request if a rate changed. Nothing is merged without a person looking at it.
+#
+# The repository must allow GitHub Actions to create pull requests:
+# Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
+name: Update prices
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays at 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+      - name: Update prices.yaml from the catalogue
+        run: |
+          {
+            echo "Rates in \`prices.yaml\` that differ from the model catalogue at https://models.dev/api.json:"
+            echo
+            echo '```'
+            pixi run bench prices
+            echo '```'
+            echo
+            echo "A \`long_cache_write\` rate is set by hand and is not touched by this update. Check it if the input rate of its model is in the list above."
+            echo "Runs recorded before this change keep the date of the table they were priced with, in \`prices_as_of\`."
+          } > "$RUNNER_TEMP/prices-update.md"
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
+        with:
+          add-paths: prices.yaml
+          branch: bot/update-prices
+          commit-message: "chore: update token prices from the model catalogue"
+          title: "chore: update token prices from the model catalogue"
+          body-path: ${{ runner.temp }}/prices-update.md

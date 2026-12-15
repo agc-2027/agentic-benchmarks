@@ -159,6 +159,7 @@ An agent program is the command-line tool that drives a model. Each has one tran
 | `runner` | runs one benchmark once: run folder, prompt, agent program with a time limit, check, record |
 | `tracking` | loads the run records into MLflow |
 | `selfcheck` | checks that an agent program still gives the suite what it needs |
+| `price_update` | brings the price table up to date with the model catalogue |
 | `cli` | the command line |
 
 Runs with MCP servers work with Claude Code only.
@@ -247,7 +248,7 @@ pixi run mlflow-ui           # browse them at http://127.0.0.1:5000
 | --- | --- |
 | an experiment | one benchmark, named by its code name |
 | a run | one run record, named `<code name> · <program> · <model> · <effort> · <place> · <random part of the run ID>`; the run ID is its tag `run_id` |
-| parameters | the setup: program and its version, model, the effort used and the effort asked for, place, skills, prompt, repeat, benchmark version |
+| parameters | the setup: program and its version, model, the effort used and the effort asked for, place, skills, prompt, repeat, benchmark version; and where the cost comes from, with the day of the price table |
 | metrics | the results: passed (1 or 0), duration, tokens by kind, model steps, tool calls, tool errors, cost |
 | the tag `outcome` | passed, failed_check, looked_at_reference, timed_out or harness_error |
 | attached files | the record, the prompt, and what the agent program printed |
@@ -264,6 +265,10 @@ A run has three cost numbers, all in US dollars:
 A run is many requests to the model, and the price of a token depends on its request: providers charge more for a request above a context size, and more for a cache write that is kept for a long time. So the suite reads the tokens of each request from the program's output or from its record of the session, and prices each request by itself. Pricing the totals of a run at one rate gives too little.
 The priced cost is at list prices. It is not what a subscription or a free plan was charged.
 The table lists a model under the name the agent program reports.
+
+`pixi run bench prices` brings the rates up to date with the model catalogue at https://models.dev/api.json, for every model in the table that names its entry there. A workflow runs it once a week and opens a pull request when a rate changed.
+A rate the catalogue does not have, such as `long_cache_write`, is set by hand and left alone by the update.
+The table carries the day its rates last changed, `as_of`. Every run record keeps that day in `prices_as_of`, so a run priced before a change can be told apart and priced again.
 The times in a trace are measured: the suite notes when each line of the agent program's output arrives. A number that is not available is -1, never a guess: the duration of a call that did not finish, or the start of a call in a record made without timing. A run with a call whose start is not available gets no trace.
 The store is the folder `mlflow/`. Loading is safe to repeat: a record is loaded once.
 
