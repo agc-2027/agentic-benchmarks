@@ -47,6 +47,13 @@ class OpenCode(AgentProgram):
     def __init__(self, export: tuple[str, ...] = ("opencode", "session", "export")):
         self.export = export  # the command that prints OpenCode's record of a session, given its id
 
+    def environment(self, request: RunRequest) -> dict[str, str]:
+        """OpenCode reads the instructions file and the skills of Claude Code when it has none of its own.
+
+        Those belong to the person running the suite, so they are switched off.
+        """
+        return {"OPENCODE_DISABLE_CLAUDE_CODE": "1"}
+
     def model_used(self, lines: Sequence[PrintedLine]) -> str:
         """The model in OpenCode's export of the session, as provider/model."""
         model = self._exported_model(lines)

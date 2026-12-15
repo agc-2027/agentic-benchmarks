@@ -7,6 +7,7 @@ for reading a file that does not exist.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,8 @@ class TestCodexCommand:
     def test_local_run(self):
         request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort=None, mcp_servers={})
         assert Codex().command(request) == [
-            "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "codex", "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+            "--sandbox", "workspace-write",
             "--config", "sandbox_workspace_write.network_access=true",
             "--model", "model-a", "Fit the model.",
         ]  # fmt: skip
@@ -36,7 +38,8 @@ class TestCodexCommand:
     def test_effort_is_passed_on(self):
         request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort="high", mcp_servers={})
         assert Codex().command(request) == [
-            "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "codex", "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+            "--sandbox", "workspace-write",
             "--config", "sandbox_workspace_write.network_access=true",
             "--config", "model_reasoning_effort=high",
             "--model", "model-a", "Fit the model.",
@@ -70,6 +73,31 @@ class TestCodexEffortUsed:
 
     def test_no_session_file_gives_no_requests(self, tmp_path):
         assert Codex(sessions=tmp_path / "sessions").requests_used(untimed(self.STARTED)) == ()
+
+    def models(self, tmp_path: Path, printed: str) -> tuple[str, ...]:
+        """A command that prints `printed`, in place of `codex debug models`."""
+        script = tmp_path / "models.py"
+        script.write_text(f"print({printed!r})\n")
+        return (sys.executable, str(script))
+
+    def session_without_effort(self, tmp_path: Path) -> Path:
+        day = tmp_path / "sessions" / "2026" / "12" / "14"
+        day.mkdir(parents=True)
+        (day / "rollout-2026-12-14T20-26-07-01a2-thread.jsonl").write_text('{"type":"turn_context","payload":{"model":"model-a"}}\n')
+        return tmp_path / "sessions"
+
+    def test_session_that_set_no_effort_used_the_default_of_its_model(self, tmp_path):
+        catalogue = '{"models": [{"slug": "model-b", "default_reasoning_level": "high"}, {"slug": "model-a", "default_reasoning_level": "low"}]}'
+        codex = Codex(sessions=self.session_without_effort(tmp_path), models=self.models(tmp_path, catalogue))
+        assert codex.effort_used(untimed(self.STARTED)) == "low"
+
+    def test_model_that_codex_does_not_list_gives_not_available(self, tmp_path):
+        codex = Codex(sessions=self.session_without_effort(tmp_path), models=self.models(tmp_path, '{"models": []}'))
+        assert codex.effort_used(untimed(self.STARTED)) == "not available"
+
+    def test_list_of_models_that_cannot_be_had_gives_not_available(self, tmp_path):
+        failing = (sys.executable, "-c", "import sys; sys.exit(1)")
+        assert Codex(sessions=self.session_without_effort(tmp_path), models=failing).effort_used(untimed(self.STARTED)) == "not available"
 
     def test_session_files_are_looked_for_where_codex_keeps_them(self, tmp_path, monkeypatch):
         monkeypatch.delenv("CODEX_HOME", raising=False)

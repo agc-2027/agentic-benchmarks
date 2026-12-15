@@ -187,4 +187,11 @@ def _metrics(record: RunRecord) -> dict[str, float]:
         "priced_cost_usd": record.priced_cost_usd,
         "reported_cost_usd": record.reported_cost_usd,
     }
+    # Whether the answer was close, and how far each checked number was from the reference, where the check reports it.
+    check = record.check or {}
+    if "close" in check:
+        metrics["close"] = float(bool(check["close"]))
+    for name, number in (check.get("numbers") or {}).items():
+        metrics[f"distance_{name}"] = number["distance"]
+        metrics[f"relative_distance_{name}"] = number["relative_distance"]
     return metrics

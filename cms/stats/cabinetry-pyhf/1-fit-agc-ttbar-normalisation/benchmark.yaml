@@ -3,8 +3,14 @@ title: Build the AGC ttbar model from histograms and fit the ttbar normalisation
 # draft | validated | runnable
 status: validated
 # Goes up whenever the prompts, the reference or the check change
-version: 1
+version: 2
 # What the agent needs to reach: MCP servers, facility services, data
 services: []
 # Where it can run: local (a laptop with nothing else), or the name of a facility
 runs_on: [local]
+# The numbers the check compares with the reference. A number with {} has the tolerances
+# every number has: exact within 0.1 % of the reference, close within 3 %.
+checked:
+  poi_val: {}
+  # The minimiser alone moves the uncertainty by 4.3 % for one and the same model; reference/README.md has the fits.
+  poi_err: {exact: 5 %, close: 10 %}

@@ -7,7 +7,7 @@ This is the statistics stage of the workflow, on its own: no data access, no eve
 ## Question
 
 What is the fitted ttbar normalisation, relative to the prediction, and its uncertainty?
-The known answer is 0.9591 with an uncertainty of 0.0892.
+The known answer is in `reference/fit.json`. It is not written here, so that this file gives nothing away.
 
 ## Services
 
@@ -24,9 +24,7 @@ The suite copies it into the folder of the run.
 `reference/fit.json` holds the fit of the reference implementation's own model, `cabinetry_config.yml`, to this file, with bins merged in pairs from 110 GeV, using cabinetry 0.6.0 and pyhf 0.7.6.
 The model has 34 parameters. The histograms are fixed, so the fit has no randomness.
 
-The fitted value is stable: it moves by 0.0001 between minimiser settings.
-The uncertainty is not: for the same model and the same minimum, Minuit gives between 0.0892 and 0.0930, depending on its strategy setting and on the order of the parameters, which follows from their names.
-The tolerance of the check covers that range.
+The fitted value is stable between minimiser settings, so it has the tolerances every number has. Its uncertainty is not stable, so it has wider ones. `reference/README.md` has the fits that show by how much each moves.
 
 ## Check
 
@@ -38,4 +36,4 @@ It reads `results.json` from the run folder.
 
 ## Passed when
 
-the `CHECK` line says `"passed": true`: the value and the uncertainty are each within 0.01 of the reference.
+the `CHECK` line says `"passed": true`: both numbers are exact. `benchmark.yaml` lists the two numbers and their tolerances. The line also says whether the run is close, and gives the distance of each number from the reference.

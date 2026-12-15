@@ -22,5 +22,5 @@ python check.py --run <folder of the run>
 
 ## Passed when
 
-- the `CHECK` line says `"passed": true`,
+- the `CHECK` line says `"passed": true`: every checked number is exact,
 - anything else a person has to confirm by hand.

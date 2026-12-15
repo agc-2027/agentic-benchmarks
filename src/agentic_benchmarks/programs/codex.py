@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -36,6 +37,8 @@ from agentic_benchmarks.record import NAME_NOT_AVAILABLE, NOT_AVAILABLE, Request
 NOT_TOOL_CALLS = ("agent_message", "reasoning")
 # The workspace-write sandbox has no network unless asked for; an agent needs it to install packages.
 NETWORK_IN_SANDBOX = "sandbox_workspace_write.network_access=true"
+# The configuration file and the rules of the person running the suite stay out of a run. The login is kept.
+WITHOUT_THE_USERS_SETUP = ("--ignore-user-config", "--ignore-rules")
 RESULT_FIELDS = ("id", "type", "status", "aggregated_output", "exit_code")
 
 
@@ -43,7 +46,8 @@ class Codex(AgentProgram):
     name = "codex"
     executable = "codex"
 
-    def __init__(self, sessions: Path | None = None):
+    def __init__(self, sessions: Path | None = None, models: tuple[str, ...] = ("codex", "debug", "models")):
+        self.models = models  # the command that prints Codex's list of models, with the default effort of each
         # where Codex keeps a file for every session: in its home folder, which the variable
         # CODEX_HOME moves away from ~/.codex
         home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
@@ -54,8 +58,28 @@ class Codex(AgentProgram):
         return self._of_the_turns("model", lines)
 
     def effort_used(self, lines: Sequence[PrintedLine]) -> str:
-        """The effort of the turns in Codex's file of the session."""
-        return self._of_the_turns("effort", lines)
+        """The effort of the turns in Codex's file of the session.
+
+        A session that set no effort has none in its file. Codex then leaves the effort to
+        the model, and its list of models names the default of each: that is the effort used.
+        """
+        effort = self._of_the_turns("effort", lines)
+        if effort != NAME_NOT_AVAILABLE:
+            return effort
+        model = self.model_used(lines)
+        return self._default_effort(model) if model != NAME_NOT_AVAILABLE else NAME_NOT_AVAILABLE
+
+    def _default_effort(self, model: str) -> str:
+        """The default effort of `model` in Codex's list of models, NAME_NOT_AVAILABLE when it cannot be found."""
+        listed = subprocess.run(list(self.models), capture_output=True, text=True)
+        if listed.returncode != 0:
+            return NAME_NOT_AVAILABLE
+        try:
+            models = json.loads(listed.stdout)["models"]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            return NAME_NOT_AVAILABLE
+        defaults = [entry.get("default_reasoning_level") for entry in models if entry.get("slug") == model]
+        return defaults[0] if defaults and isinstance(defaults[0], str) else NAME_NOT_AVAILABLE
 
     def _of_the_turns(self, what: str, lines: Sequence[PrintedLine]) -> str:
         """A setting of the turns in Codex's file of the session, NAME_NOT_AVAILABLE when it cannot be found.
@@ -109,7 +133,8 @@ class Codex(AgentProgram):
             raise NotImplementedError("runs with MCP servers are not supported for Codex")
         effort = ["--config", f"model_reasoning_effort={request.effort}"] if request.effort is not None else []
         return [
-            "codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write",
+            "codex", "exec", "--json", "--skip-git-repo-check", *WITHOUT_THE_USERS_SETUP,
+            "--sandbox", "workspace-write",
             "--config", NETWORK_IN_SANDBOX, *effort,
             "--model", request.model, request.prompt,
         ]  # fmt: skip

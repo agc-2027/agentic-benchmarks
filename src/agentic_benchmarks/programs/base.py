@@ -70,6 +70,10 @@ class AgentProgram(ABC):
     def command(self, request: RunRequest) -> list[str]:
         """The command line that starts the program for one run, with nobody at the keyboard."""
 
+    def environment(self, request: RunRequest) -> dict[str, str]:
+        """Environment variables to start the program with, on top of those of the suite."""
+        return {}
+
     @abstractmethod
     def read_output(self, lines: Sequence[PrintedLine]) -> ProgramOutput:
         """Turn what the program printed into a ProgramOutput. Raises UnreadableOutput.

@@ -163,6 +163,7 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
     versions = {name: programs[name].version() for name in {run.program for run in planned}}
     outcomes: Counter[str] = Counter()
     other_efforts = 0
+    close_only = 0
     for run in planned:
         record = run_one(
             run,
@@ -178,9 +179,14 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
         other_effort = record.effort_requested is not None and record.effort != record.effort_requested
         other_efforts += other_effort
         flag = f"  [asked for effort {record.effort_requested}, used {record.effort}]" if other_effort else ""
+        only_close = record.outcome == Outcome.FAILED_CHECK and bool((record.check or {}).get("close"))
+        close_only += only_close
+        flag += "  [close]" if only_close else ""
         print(f"{record.run_id}  {record.benchmark}  {record.where}  {record.program}  {record.model}  {record.outcome}{flag}")
     summary = ", ".join(f"{count} {outcome}" for outcome, count in sorted(outcomes.items()))
     if other_efforts:
         summary += f"; {other_efforts} did not use the effort asked for"
+    if close_only:
+        summary += f"; {close_only} close without passing"
     print(f"{len(planned)} runs: {summary}")
     return 0 if set(outcomes) <= {Outcome.PASSED} else 1

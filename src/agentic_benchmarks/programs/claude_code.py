@@ -99,6 +99,9 @@ class ClaudeCode(AgentProgram):
 
     def command(self, request: RunRequest) -> list[str]:
         command = ["claude", "-p", request.prompt, "--output-format", "stream-json", "--verbose"]
+        # No settings of the person running the suite: that leaves out their instructions file,
+        # their skills and their plugins, so a run does not depend on whose machine it is on.
+        command += ["--setting-sources", ""]
         command += ["--model", request.model]
         if request.effort is not None:
             command += ["--effort", request.effort]

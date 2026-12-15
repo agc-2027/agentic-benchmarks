@@ -27,6 +27,10 @@ class TestOpenCodeCommand:
             "--model", "provider/model-a", "Fit the model.",
         ]  # fmt: skip
 
+    def test_instructions_and_skills_of_claude_code_are_switched_off(self):
+        request = RunRequest(prompt="Fit the model.", model="provider/model-a", skills=True, effort=None, mcp_servers={})
+        assert OpenCode().environment(request) == {"OPENCODE_DISABLE_CLAUDE_CODE": "1"}
+
     def test_run_with_mcp_servers_is_not_supported(self):
         request = RunRequest(prompt="x", model="provider/model-a", skills=True, effort=None, mcp_servers={"cms-af": "https://gateway.example.org/mcp/"})
         with pytest.raises(NotImplementedError, match="MCP servers"):
