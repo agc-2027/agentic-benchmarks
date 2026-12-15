@@ -38,7 +38,7 @@ from agentic_benchmarks.runner import RunSettings, run_one
 from agentic_benchmarks.selection import SelectionError, select
 from agentic_benchmarks.selfcheck import self_check
 from agentic_benchmarks.tracking import load_records, store_address
-from agentic_benchmarks.versioning import changed_without_new_version
+from agentic_benchmarks.versioning import changed_without_new_version, suite_version
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
 RUNS_FOLDER = "runs"
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
     pricing.add_argument("--catalogue", default=CATALOGUE, help="address of the catalogue")
     pricing.add_argument("--today", default=date.today().isoformat(), help="the day to write if a rate changed")
 
-    versions = commands.add_parser("versions", help="check that every changed benchmark has a higher version")
+    versions = commands.add_parser("versions", help="check that a change that decides a result came with a higher version")
     versions.add_argument("--base", default="origin/main", help="the commit to compare with (default: origin/main)")
 
     checking = commands.add_parser("selfcheck", help="check that an agent program still gives the suite what it needs")
@@ -109,9 +109,9 @@ def _versions(args: argparse.Namespace) -> int:
     for line in found:
         print(line)
     if found:
-        print(f"{len(found)} change{'s' if len(found) != 1 else ''} need{'' if len(found) != 1 else 's'} a higher version in benchmark.yaml")
+        print(f"{len(found)} change{'s' if len(found) != 1 else ''} need{'' if len(found) != 1 else 's'} a higher version")
         return 1
-    print("every changed benchmark has a higher version")
+    print("every change that decides a result came with a higher version")
     return 0
 
 
@@ -177,6 +177,7 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
         timeout_seconds=args.timeout,
         prices=load_prices(args.root / PRICES_FILE),
         prices_as_of=prices_as_of(args.root / PRICES_FILE),
+        suite_version=suite_version(args.root),
     )
     versions = {name: programs[name].version() for name in {run.program for run in planned}}
     outcomes: Counter[str] = Counter()

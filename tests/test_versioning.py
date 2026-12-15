@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 
 from agentic_benchmarks.cli import main
-from agentic_benchmarks.versioning import changed_without_new_version
+from agentic_benchmarks.versioning import changed_without_new_version, suite_version
 
 BENCHMARK = "cms/stats/jax/1-fit"
 OTHER = "common/stats/jax/1-toy"
+SHARED = ("rules.md", "places/local.yaml", "src/agentic_benchmarks/prompt.py", "src/agentic_benchmarks/checking.py")
 
 
 def git(root: Path, *arguments: str) -> None:
@@ -39,6 +40,10 @@ def repository(tmp_path: Path) -> Path:
         (tmp_path / folder / "inputs" / "data.txt").write_text("7\n")
         (tmp_path / folder / "check.py").write_text("print('CHECK {}')\n")
         (tmp_path / folder / "README.md").write_text("# A benchmark\n")
+    for shared in SHARED:
+        (tmp_path / shared).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / shared).write_text("as on main\n")
+    (tmp_path / "suite.yaml").write_text("version: 3\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-q", "-m", "two benchmarks")
     git(tmp_path, "checkout", "-q", "-b", "work")
@@ -123,8 +128,55 @@ class TestChangedWithoutNewVersion:
         commit(repository)
         assert changed_without_new_version(repository, "main") == []
 
-    def test_file_outside_any_benchmark_is_not_this_check_s_business(self, repository):
+    def test_file_that_decides_no_result_is_not_this_check_s_business(self, repository):
+        (repository / "README.md").write_text("About the suite.\n")
+        (repository / "src/agentic_benchmarks/tracking.py").write_text("something\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == []
+
+
+class TestSuiteVersion:
+    def test_suite_version_is_read_from_its_file(self, repository):
+        assert suite_version(repository) == 3
+
+    @pytest.mark.parametrize("file", SHARED)
+    def test_shared_file_that_decides_results_changed_at_the_same_suite_version(self, repository, file):
+        (repository / file).write_text("something else\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == [f"suite: {file} changed, version in suite.yaml is still 3"]
+
+    def test_new_place_counts(self, repository):
+        (repository / "places/coffea-casa.yaml").write_text("text: a facility\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == [
+            "suite: places/coffea-casa.yaml changed, version in suite.yaml is still 3"
+        ]
+
+    def test_same_change_with_a_higher_suite_version_is_fine(self, repository):
         (repository / "rules.md").write_text("New rules.\n")
+        (repository / "suite.yaml").write_text("version: 4\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == []
+
+    def test_lower_suite_version_is_not_a_new_version(self, repository):
+        (repository / "rules.md").write_text("New rules.\n")
+        (repository / "suite.yaml").write_text("version: 2\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == ["suite: rules.md changed, version in suite.yaml went from 3 to 2"]
+
+    def test_higher_suite_version_does_not_stand_in_for_a_benchmark_s(self, repository):
+        (repository / BENCHMARK / "check.py").write_text("b\n")
+        (repository / "suite.yaml").write_text("version: 4\n")
+        commit(repository)
+        assert changed_without_new_version(repository, "main") == [f"{BENCHMARK}: check.py changed, version is still 1"]
+
+    def test_base_without_a_suite_version_needs_nothing(self, repository):
+        git(repository, "checkout", "-q", "main")
+        git(repository, "rm", "-q", "suite.yaml")
+        git(repository, "commit", "-q", "-m", "no suite version")
+        git(repository, "checkout", "-q", "-b", "first")
+        (repository / "rules.md").write_text("New rules.\n")
+        (repository / "suite.yaml").write_text("version: 1\n")
         commit(repository)
         assert changed_without_new_version(repository, "main") == []
 
@@ -136,11 +188,11 @@ class TestVersionsCommand:
         assert main(["--root", str(repository), "versions", "--base", "main"]) == 1
         assert capsys.readouterr().out.splitlines() == [
             f"{BENCHMARK}: check.py changed, version is still 1",
-            "1 change needs a higher version in benchmark.yaml",
+            "1 change needs a higher version",
         ]
 
     def test_command_passes_when_versions_are_in_order(self, repository, capsys):
         (repository / BENCHMARK / "README.md").write_text("# Better\n")
         commit(repository)
         assert main(["--root", str(repository), "versions", "--base", "main"]) == 0
-        assert capsys.readouterr().out.splitlines() == ["every changed benchmark has a higher version"]
+        assert capsys.readouterr().out.splitlines() == ["every change that decides a result came with a higher version"]

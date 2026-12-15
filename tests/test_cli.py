@@ -61,6 +61,7 @@ def root(tmp_path: Path) -> Path:
     (tmp_path / "codes.yaml").write_text("stages: {stats: STAT, facilities: FAC}\nareas: {jax: JAX, coffea-casa: CASA}\n")
     (tmp_path / "rules.md").write_text("Never open a reference folder.\n")
     (tmp_path / "prices.yaml").write_text("models: {}\n")
+    (tmp_path / "suite.yaml").write_text("version: 7\n")
     (tmp_path / "places").mkdir()
     (tmp_path / "places" / "local.yaml").write_text("text: You work on this machine.\n")
     add_benchmark(tmp_path, "common/stats/jax/1-add", "STAT_JAX_1", "[local]")
@@ -113,6 +114,7 @@ class TestRun:
         assert len(records) == 4
         assert {RunRecord.read(path).outcome for path in records} == {Outcome.PASSED}
         assert RunRecord.read(records[0]).program_version == "9.9.9"
+        assert RunRecord.read(records[0]).suite_version == 7
 
     def test_failed_run_gives_exit_code_1(self, root, capsys):
         code = main(

@@ -16,7 +16,7 @@ pixi run bench mlflow                                 # load the runs into MLflo
 pixi run mlflow-ui                                    # browse them at http://127.0.0.1:5000
 pixi run bench selfcheck --program codex --model <model>   # does this agent program still give what the suite needs?
 pixi run bench prices                                 # bring prices.yaml up to date
-pixi run bench versions                               # has every changed benchmark a higher version?
+pixi run bench versions                               # did every change that decides a result come with a higher version?
 pixi run test                                         # the tests of the suite
 ```
 
@@ -66,6 +66,7 @@ agentic-benchmarks/
 ├── places/                     one file per place a benchmark can run at
 ├── rules.md                    the rules every agent works under
 ├── codes.yaml                  the codes of stages and areas, for the code names
+├── suite.yaml                  the version of what every benchmark shares
 ├── prices.yaml                 token prices, for the cost of a run
 ├── src/                        the suite that runs the benchmarks
 ├── tests/                      the tests of the suite
@@ -107,7 +108,10 @@ Code names form a hierarchy, so a pattern picks a group: `CMS_STAT_*`, `*STAT_*`
 | `runnable` | validated, and every service it needs exists somewhere |
 
 The `version` goes up whenever something that decides a result changes: the prompts, the inputs, the reference, the check, the benchmark's notes for a place, or the numbers under `checked`. Results of different versions are not compared.
-`pixi run bench versions` finds a benchmark that changed in one of those without a higher version, and a pull request that has one does not pass its checks.
+
+What every benchmark shares has a version of its own, in [`suite.yaml`](suite.yaml). It goes up whenever one of these changes: `rules.md`, a file in `places/`, how the prompt is put together, or how numbers are compared. Every run keeps both versions, and results are compared only where both agree.
+
+`pixi run bench versions` finds a change that decides a result without a higher version, of the benchmark or of the suite. It runs on every pull request, with the tests.
 
 ### What counts as a pass
 
@@ -196,7 +200,7 @@ A run is kept apart from three things:
 
 | In the record | Is |
 | --- | --- |
-| benchmark, version, prompt, repeat, place, skills | what was run, and where |
+| benchmark, `benchmark_version`, `suite_version`, prompt, repeat, place, skills | what was run, under which rules, and where |
 | program, its version, `model`, `model_reported` | the agent: the model asked for, and the one the program says it used |
 | `effort_requested`, `effort` | the effort asked for, and the one the program says it used |
 | `tool_calls` | every call: server, tool, arguments, when it started, how long it took, its error |
@@ -290,7 +294,7 @@ src/agentic_benchmarks/
 ├── price_update.py     brings the price table up to date with the model catalogue
 ├── tracking.py         loads the records into MLflow
 ├── selfcheck.py        checks that an agent program still gives the suite what it needs
-├── versioning.py       checks that a changed benchmark has a higher version
+├── versioning.py       checks that a change that decides a result came with a higher version
 └── cli.py              the command line
 ```
 

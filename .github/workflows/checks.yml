@@ -1,5 +1,5 @@
 # On every pull request and on main: the tests of the suite, and the check that a
-# benchmark whose results could change has a higher version.
+# change that decides a result came with a higher version, of the benchmark or of the suite.
 name: Checks
 
 on:
