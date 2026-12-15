@@ -12,6 +12,9 @@ Next to that folder the runner keeps the prompt, the raw output of the program a
     <runs>/<run id>.times.txt       when each of those lines arrived, in seconds since the program started, one per line
     <runs>/<run id>.json            the run record
 
+A watcher can be told what the run does while it happens: that it began, the tool calls
+read from the output so far, every few seconds, and the record at the end.
+
 After the program ends, the runner starts check.py of the benchmark with `--run <folder>`
 and reads the last line that starts with CHECK.
 """
@@ -27,6 +30,8 @@ import sys
 import tempfile
 import threading
 import time
+from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -43,6 +48,7 @@ from agentic_benchmarks.record import (
     NOT_AVAILABLE,
     Outcome,
     RunRecord,
+    ToolCall,
     Usage,
     run_id,
 )
@@ -56,6 +62,39 @@ NOTHING_READ = ProgramOutput(
 )
 
 
+# How often a watcher is told the tool calls read so far, in seconds.
+WATCH_EVERY_SECONDS = 2.0
+
+
+class RunWatcher(ABC):
+    """Is told what a run does while it happens."""
+
+    @abstractmethod
+    def begun(self, identifier: str, planned: PlannedRun, started: datetime, prompt: str) -> None:
+        """The run with the run ID `identifier` is about to start its agent program."""
+
+    @abstractmethod
+    def progressed(self, tool_calls: tuple[ToolCall, ...]) -> None:
+        """All tool calls read from the output so far. A call that is still running has no duration."""
+
+    @abstractmethod
+    def ended(self, record: RunRecord) -> None:
+        """The run is over and its record is written."""
+
+
+class NotWatched(RunWatcher):
+    """Nobody watches the run."""
+
+    def begun(self, identifier: str, planned: PlannedRun, started: datetime, prompt: str) -> None:
+        pass
+
+    def progressed(self, tool_calls: tuple[ToolCall, ...]) -> None:
+        pass
+
+    def ended(self, record: RunRecord) -> None:
+        pass
+
+
 @dataclass(frozen=True)
 class RunSettings:
     runs_folder: Path
@@ -63,6 +102,8 @@ class RunSettings:
     prices: dict[str, Price]  # by model
     prices_as_of: str  # the day the rates of the price table last changed
     suite_version: int  # the version of what every benchmark shares
+    watcher: RunWatcher = NotWatched()  # is told what the run does while it happens
+    watch_every_seconds: float = WATCH_EVERY_SECONDS
 
 
 def run_one(
@@ -93,8 +134,22 @@ def run_one(
         prompt=prompt, model=planned.model, skills=planned.skills, effort=planned.effort, mcp_servers=place.mcp_servers
     )
 
+    def so_far(printed: tuple[PrintedLine, ...]) -> None:
+        try:
+            settings.watcher.progressed(program.read_output(printed).tool_calls)
+        except UnreadableOutput:
+            pass  # nothing to tell before the program printed something that can be read
+
+    settings.watcher.begun(identifier, planned, started, prompt)
     clock = time.monotonic()
-    lines, timed_out = start_program(program.command(request), work, settings.timeout_seconds, program.environment(request))
+    lines, timed_out = start_program(
+        program.command(request),
+        work,
+        settings.timeout_seconds,
+        program.environment(request),
+        watch=so_far,
+        watch_every_seconds=settings.watch_every_seconds,
+    )
     duration = time.monotonic() - clock
     folder = settings.runs_folder / identifier
     shutil.move(work, folder)
@@ -158,18 +213,36 @@ def run_one(
         agent_report=unreadable if unreadable is not None else output.final_message,
     )
     record.write(settings.runs_folder)
+    settings.watcher.ended(record)
     return record
 
 
+def _not_watched(printed: tuple[PrintedLine, ...]) -> None:
+    pass
+
+
 def start_program(
-    command: list[str], folder: Path, timeout_seconds: int, environment: dict[str, str]
+    command: list[str],
+    folder: Path,
+    timeout_seconds: int,
+    environment: dict[str, str],
+    watch: Callable[[tuple[PrintedLine, ...]], None] = _not_watched,
+    watch_every_seconds: float = WATCH_EVERY_SECONDS,
 ) -> tuple[list[PrintedLine], bool]:
     """The lines the program printed, each with the time it arrived, and whether the program was stopped at the time limit.
 
     The output is read while the program runs, so that the arrival time of a line says when
     the program did what the line reports.
+    While the program runs, `watch` is given the lines printed so far, every `watch_every_seconds`.
+    It runs apart from the reading, so that it cannot delay the arrival time of a line.
     """
     stopped = threading.Event()
+    ended = threading.Event()
+    lines: list[PrintedLine] = []
+
+    def keep_watching() -> None:
+        while not ended.wait(watch_every_seconds):
+            watch(tuple(lines))
 
     def stop() -> None:
         stopped.set()
@@ -188,11 +261,16 @@ def start_program(
     )
     limit = threading.Timer(timeout_seconds, stop)
     limit.start()
+    watching = threading.Thread(target=keep_watching)
+    watching.start()
     try:
-        lines = [PrintedLine(text.rstrip("\n"), round(time.monotonic() - start, 3)) for text in process.stdout]
+        for text in process.stdout:
+            lines.append(PrintedLine(text.rstrip("\n"), round(time.monotonic() - start, 3)))
         process.wait()
     finally:
         limit.cancel()
+        ended.set()
+        watching.join()
     return lines, stopped.is_set()
 
 
