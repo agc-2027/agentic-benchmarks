@@ -6,11 +6,13 @@ import sys
 from pathlib import Path
 
 import pytest
+from mlflow.tracking import MlflowClient
 
 from agentic_benchmarks.cli import main
 from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
 from agentic_benchmarks.programs.codex import Codex
 from agentic_benchmarks.record import Outcome, RunRecord
+from agentic_benchmarks.tracking import store_address
 
 CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
 
@@ -155,6 +157,31 @@ class TestRun:
         )
         (path,) = (root / "runs").glob("*.json")
         assert RunRecord.read(path).effort_requested == "low"
+
+    def test_run_with_mlflow_writes_each_run_to_the_store_while_it_runs(self, root, capsys):
+        code = main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--mlflow"],
+            programs={"stand-in": StandIn("4")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 0
+        assert lines[1] == "1 runs: 1 passed"
+        client = MlflowClient(tracking_uri=store_address(root / "mlflow"))
+        (run,) = client.search_runs([client.get_experiment_by_name("STAT_JAX_1").experiment_id])
+        assert (run.info.status, run.data.tags["outcome"]) == ("FINISHED", "passed")
+        assert main(["--root", str(root), "mlflow"]) == 0
+        assert capsys.readouterr().out.splitlines()[0] == f"0 records loaded into {root / 'mlflow'}"
+
+    def test_run_goes_on_when_the_store_cannot_be_written(self, root, capsys):
+        (root / "mlflow").write_text("a file where the store should be\n")
+        code = main(
+            ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--mlflow"],
+            programs={"stand-in": StandIn("4")},
+        )
+        lines = capsys.readouterr().out.splitlines()
+        assert code == 0
+        assert lines[1] == "1 runs: 1 passed"
+        assert lines[2] == f"not written to MLflow while running: FileExistsError: [Errno 17] File exists: '{root / 'mlflow'}'"
 
     def test_mlflow_loads_the_records_of_the_runs_folder_once(self, root, capsys):
         main(["--root", str(root), "run", "*STAT_*", "--program", "stand-in", "--model", "model-a"], programs={"stand-in": StandIn("4")})

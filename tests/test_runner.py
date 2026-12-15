@@ -23,7 +23,7 @@ from agentic_benchmarks.plan import PlannedRun
 from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
 from agentic_benchmarks.programs.codex import Codex
 from agentic_benchmarks.record import Outcome, RequestUsage, RunRecord, Usage
-from agentic_benchmarks.runner import RunSettings, run_one
+from agentic_benchmarks.runner import RunSettings, RunWatcher, run_one
 
 CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
 STARTED = datetime(2026, 12, 14, 9, 5, 7, tzinfo=timezone.utc)
@@ -61,6 +61,26 @@ def stand_in(tmp_path: Path, body: str) -> StandIn:
     script = tmp_path / "stand_in.py"
     script.write_text(body)
     return StandIn(script)
+
+
+class Watching(RunWatcher):
+    """Keeps what it is told."""
+
+    def __init__(self):
+        self.begun_with: list[tuple] = []
+        self.progress: list[tuple[tuple[str, bool], ...]] = []
+        self.ended_with: list[RunRecord] = []
+
+    def begun(self, identifier, planned, started, prompt) -> None:
+        self.begun_with.append((identifier, planned.benchmark.code, started, prompt.splitlines()[-1]))
+
+    def progressed(self, tool_calls) -> None:
+        seen = tuple((call.tool, call.duration_seconds != -1.0) for call in tool_calls)
+        if not self.progress or self.progress[-1] != seen:
+            self.progress.append(seen)
+
+    def ended(self, record) -> None:
+        self.ended_with.append(record)
 
 
 REPLAY = f"import pathlib\nprint(pathlib.Path({str(CAPTURED)!r}).read_text())\n"
@@ -132,6 +152,26 @@ class TestRunOne:
         assert (folder / "data.txt").read_text() == "7\n"
         assert (folder / "tables" / "more.txt").read_text() == "8\n"
         assert record.outcome == Outcome.PASSED
+
+    def test_watcher_is_told_what_the_run_does_while_it_happens(self, tmp_path, planned, settings):
+        started = {"type": "item.started", "item": {"id": "item_1", "type": "command_execution", "command": "sleep"}}
+        completed = {"type": "item.completed", "item": {"id": "item_1", "type": "command_execution", "command": "sleep", "status": "completed"}}
+        body = (
+            "import json, sys, time\n"
+            "time.sleep(0.5)\n"
+            f"print(json.dumps({started!r}), flush=True)\n"
+            "time.sleep(1.0)\n"
+            f"print(json.dumps({completed!r}), flush=True)\n"
+            "time.sleep(1.0)\n"
+            "print(json.dumps({'type': 'turn.completed', 'usage': {}}), flush=True)\n"
+        )
+        watcher = Watching()
+        watched = dataclasses.replace(settings, watcher=watcher, watch_every_seconds=0.2)
+        record = run(planned, stand_in(tmp_path, body), watched)
+        assert watcher.begun_with == [("20261214T090507Z-a1b2c3d4", "STAT_JAX_1", STARTED, "Write 2 + 2 into answer.txt.")]
+        # first the call as running, then as finished; nothing before the program printed anything
+        assert watcher.progress == [(("command_execution", False),), (("command_execution", True),)]
+        assert watcher.ended_with == [record]
 
     def test_tool_calls_are_timed_from_when_their_lines_arrive(self, tmp_path, planned, settings):
         started = {"type": "item.started", "item": {"id": "item_1", "type": "command_execution", "command": "sleep"}}
