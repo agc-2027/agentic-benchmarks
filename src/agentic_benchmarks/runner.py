@@ -1,6 +1,8 @@
 """Run one benchmark once with one agent program, and write its record.
 
-A run gets a folder named after its run ID, in which the agent works.
+A run gets a folder named after its run ID, in which the agent works. While the agent
+runs, that folder is in a temporary place outside the repository; afterwards it is moved
+to the runs folder.
 The files in inputs/ of the benchmark are copied into it first.
 Next to that folder the runner keeps the prompt, the raw output of the program and the record:
 
@@ -17,10 +19,12 @@ and reads the last line that starts with CHECK.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -72,11 +76,15 @@ def run_one(
 ) -> RunRecord:
     """Run `planned` with `program` and return its record, which is also written to the runs folder."""
     identifier = run_id(started, token)
-    folder = settings.runs_folder / identifier
-    folder.mkdir(parents=True)
+    settings.runs_folder.mkdir(parents=True, exist_ok=True)
+    # The agent works in a temporary folder outside the repository, so that no path leads
+    # from where it stands to the references. The folder is moved to the runs folder afterwards.
+    away = Path(tempfile.mkdtemp(prefix="agentic-benchmarks-"))
+    work = away / identifier
+    work.mkdir()
     inputs = planned.benchmark.folder / INPUTS_FOLDER
     if inputs.is_dir():
-        shutil.copytree(inputs, folder, dirs_exist_ok=True)
+        shutil.copytree(inputs, work, dirs_exist_ok=True)
 
     prompt = build_prompt(rules, place, planned.benchmark, planned.prompt, identifier)
     (settings.runs_folder / f"{identifier}.prompt.md").write_text(prompt)
@@ -85,8 +93,11 @@ def run_one(
     )
 
     clock = time.monotonic()
-    lines, timed_out = start_program(program.command(request), folder, settings.timeout_seconds)
+    lines, timed_out = start_program(program.command(request), work, settings.timeout_seconds, program.environment(request))
     duration = time.monotonic() - clock
+    folder = settings.runs_folder / identifier
+    shutil.move(work, folder)
+    away.rmdir()
     (settings.runs_folder / f"{identifier}.output.jsonl").write_text("".join(f"{line.text}\n" for line in lines))
     (settings.runs_folder / f"{identifier}.times.txt").write_text("".join(f"{line.seconds}\n" for line in lines))
 
@@ -148,7 +159,9 @@ def run_one(
     return record
 
 
-def start_program(command: list[str], folder: Path, timeout_seconds: int) -> tuple[list[PrintedLine], bool]:
+def start_program(
+    command: list[str], folder: Path, timeout_seconds: int, environment: dict[str, str]
+) -> tuple[list[PrintedLine], bool]:
     """The lines the program printed, each with the time it arrived, and whether the program was stopped at the time limit.
 
     The output is read while the program runs, so that the arrival time of a line says when
@@ -162,7 +175,14 @@ def start_program(command: list[str], folder: Path, timeout_seconds: int) -> tup
 
     start = time.monotonic()
     process = subprocess.Popen(
-        command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+        command,
+        cwd=folder,
+        # PWD too: a program may take its folder from that variable, which would otherwise still name the folder of the suite.
+        env={**os.environ, **environment, "PWD": str(folder)},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
     )
     limit = threading.Timer(timeout_seconds, stop)
     limit.start()

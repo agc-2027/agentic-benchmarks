@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import pathlib
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -212,6 +213,36 @@ class TestRunOne:
         record = run(planned, UsedTheFullName(script), priced)
         assert (record.model, record.model_reported) == ("model-a", "model-a-20261201")
         assert record.cost_usd == pytest.approx(7.0)
+
+    def test_agent_works_outside_the_runs_folder_and_its_folder_is_moved_there_afterwards(self, tmp_path, planned, settings):
+        body = REPLAY + "pathlib.Path('where.txt').write_text(str(pathlib.Path.cwd()))\npathlib.Path('answer.txt').write_text('4')\n"
+        record = run(planned, stand_in(tmp_path, body), settings)
+        kept = settings.runs_folder / record.run_id
+        worked_in = pathlib.Path((kept / "where.txt").read_text())
+        assert worked_in.name == record.run_id
+        assert settings.runs_folder.resolve() not in worked_in.resolve().parents
+        assert tmp_path.resolve() not in worked_in.resolve().parents
+        assert not worked_in.exists() and not worked_in.parent.exists()
+        assert (kept / "answer.txt").read_text() == "4"
+        assert record.outcome == Outcome.PASSED
+
+    def test_program_is_told_its_folder_in_the_environment_too(self, tmp_path, planned, settings):
+        # OpenCode takes its folder from the variable PWD, not from where it was started.
+        body = REPLAY + "import os\npathlib.Path('pwd.txt').write_text(os.environ['PWD'] + '\\n' + os.getcwd())\npathlib.Path('answer.txt').write_text('4')\n"
+        record = run(planned, stand_in(tmp_path, body), settings)
+        variable, real = (settings.runs_folder / record.run_id / "pwd.txt").read_text().splitlines()
+        assert pathlib.Path(variable).resolve() == pathlib.Path(real).resolve()
+        assert pathlib.Path(variable).name == record.run_id
+
+    def test_program_gets_the_environment_its_translator_asks_for(self, tmp_path, planned, settings):
+        class WithEnvironment(StandIn):
+            def environment(self, request):
+                return {"BENCHMARK_PROBE": "set by the translator"}
+
+        script = tmp_path / "stand_in.py"
+        script.write_text(REPLAY + "import os\npathlib.Path('probe.txt').write_text(os.environ.get('BENCHMARK_PROBE', 'absent'))\npathlib.Path('answer.txt').write_text('4')\n")
+        record = run(planned, WithEnvironment(script), settings)
+        assert (settings.runs_folder / record.run_id / "probe.txt").read_text() == "set by the translator"
 
     def test_wrong_answer_fails_the_check(self, tmp_path, planned, settings):
         program = stand_in(tmp_path, REPLAY + "pathlib.Path('answer.txt').write_text('5')\n")

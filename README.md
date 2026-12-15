@@ -79,7 +79,7 @@ The codes of the stages and areas are in [`codes.yaml`](codes.yaml). A new area 
 
 | File | Content |
 | --- | --- |
-| `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run |
+| `benchmark.yaml` | code name, title, status, version, the services it needs, where it can run, and the tolerance of its check |
 | `README.md` | what it tests and why, for people |
 | `prompts/` | one or more wordings of the same question, `prompt1.txt`, `prompt2.txt`, ... |
 | `inputs/` | files the agent starts from. The suite copies them into the folder of the run |
@@ -91,6 +91,8 @@ The check ends with one line that an agent can read, and exits with 0 only when 
 ```
 CHECK {"passed": true, ...}
 ```
+
+A check that compares numbers takes its tolerance from `benchmark.yaml`, and reports under `distance` how far each number was from the reference. The suite keeps those distances with the run, and MLflow shows them as `distance_<name>`, so another tolerance can be applied to old runs without running them again. Changing the tolerance changes what passes, so it raises the version.
 
 A benchmark has one of three states:
 
@@ -124,6 +126,18 @@ The Python package in `src/` runs benchmarks and records what the agent did.
 One run is one agent program with one model on one benchmark, with a unique run ID and its own working folder.
 Every run leaves one record: the tool calls and their errors, tokens, cost, the check verdict, and whether the agent touched a reference folder.
 Opening a reference counts as a failure.
+
+A run is kept apart from everything that is not part of it:
+
+- **From other runs.** Each run has its own folder.
+- **From the references.** While the agent works, its folder is in a temporary place outside this repository, so no path leads from where it stands to a reference. The folder is moved to `runs/` afterwards. This makes a reference hard to come across, not impossible to reach: an agent can still search the whole machine. The suite also scans every tool call for a path inside a `reference` folder.
+- **From the person running the suite.** Each agent program is started without that person's settings, instructions, skills and MCP servers, so a run does not depend on whose machine it is on:
+
+| Program | Started with |
+| --- | --- |
+| `claude-code` | no setting sources, which leaves out the user's instructions file, skills and plugins; only the MCP servers of the place |
+| `codex` | the user's configuration file and rules ignored; the login is kept |
+| `opencode` | the instructions file and skills of Claude Code, which it would otherwise read, switched off |
 
 A run leaves four things in the runs folder:
 
@@ -201,7 +215,7 @@ The programs do not print the effort. Each keeps its own record of a session, an
 | Program | Where the effort used is read from |
 | --- | --- |
 | `claude-code` | its transcript of the session, in `~/.claude/projects` |
-| `codex` | its file of the session, in `~/.codex/sessions` |
+| `codex` | its file of the session, in `~/.codex/sessions`. A session that set no effort has none there; the effort is then the default of the model in Codex's own list of models |
 | `opencode` | `opencode session export`, as the variant of the model. A run that asked for none has the variant `default`, which leaves the effort to the provider of the model |
 
 When that record cannot be found, `effort` is `not available`.

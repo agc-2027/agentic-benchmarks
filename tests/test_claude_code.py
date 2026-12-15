@@ -22,6 +22,7 @@ class TestClaudeCodeCommand:
         request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort=None, mcp_servers={})
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Fit the model.", "--output-format", "stream-json", "--verbose",
+            "--setting-sources", "",
             "--model", "model-a",
             "--mcp-config", '{"mcpServers": {}}', "--strict-mcp-config",
             "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep", "Skill",
@@ -33,6 +34,7 @@ class TestClaudeCodeCommand:
         )
         assert ClaudeCode().command(request) == [
             "claude", "-p", "Start a session.", "--output-format", "stream-json", "--verbose",
+            "--setting-sources", "",
             "--model", "model-b",
             "--mcp-config", '{"mcpServers": {"cms-af": {"type": "http", "url": "https://gateway.example.org/mcp/"}}}',
             "--strict-mcp-config",
@@ -45,6 +47,12 @@ class TestClaudeCodeCommand:
         request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort="high", mcp_servers={})
         command = ClaudeCode().command(request)
         assert command[command.index("--model") : command.index("--mcp-config")] == ["--model", "model-a", "--effort", "high"]
+
+
+class TestClaudeCodeEnvironment:
+    def test_nothing_is_added_to_the_environment(self):
+        request = RunRequest(prompt="Fit the model.", model="model-a", skills=True, effort=None, mcp_servers={})
+        assert ClaudeCode().environment(request) == {}
 
 
 class TestClaudeCodeEffortUsed:

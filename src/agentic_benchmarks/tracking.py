@@ -187,4 +187,7 @@ def _metrics(record: RunRecord) -> dict[str, float]:
         "priced_cost_usd": record.priced_cost_usd,
         "reported_cost_usd": record.reported_cost_usd,
     }
+    # How far each number of the answer was from the reference, where the check of the benchmark reports it.
+    distance = (record.check or {}).get("distance") or {}
+    metrics.update({f"distance_{name}": value for name, value in distance.items() if isinstance(value, (int, float))})
     return metrics

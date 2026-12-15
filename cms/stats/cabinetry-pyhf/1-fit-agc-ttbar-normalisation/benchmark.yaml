@@ -3,8 +3,13 @@ title: Build the AGC ttbar model from histograms and fit the ttbar normalisation
 # draft | validated | runnable
 status: validated
 # Goes up whenever the prompts, the reference or the check change
-version: 1
+version: 2
 # What the agent needs to reach: MCP servers, facility services, data
 services: []
 # Where it can run: local (a laptop with nothing else), or the name of a facility
 runs_on: [local]
+# How far the answer may be from the reference to pass, in units of the predicted ttbar cross section.
+# reference/README.md says how these were chosen.
+tolerance:
+  poi_val: 0.001
+  poi_err: 0.01

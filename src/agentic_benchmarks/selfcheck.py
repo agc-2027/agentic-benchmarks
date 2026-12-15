@@ -31,7 +31,7 @@ class Finding:
 def self_check(program: AgentProgram, model: str, effort: str | None, folder: Path, timeout_seconds: int) -> list[Finding]:
     """Run one small prompt through `program` in `folder` and say what the suite could read back."""
     request = RunRequest(prompt=PROMPT, model=model, skills=False, effort=effort, mcp_servers={})
-    lines, _ = start_program(program.command(request), folder, timeout_seconds)
+    lines, _ = start_program(program.command(request), folder, timeout_seconds, program.environment(request))
     try:
         output = program.read_output(lines)
     except UnreadableOutput as error:
