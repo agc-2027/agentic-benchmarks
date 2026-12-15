@@ -2,18 +2,21 @@
 # A model is listed under the name the agent program reports for it.
 # A model with no entry has no cost from this table; the tokens of its runs are still recorded.
 #
-# Source: the model catalogue at https://models.dev/api.json, read on 2026-12-14, for the
-# base rates and for the rates of a request above a context size.
+# `as_of` is the day the rates last changed. `pixi run bench prices` brings the rates up to
+# date with the model catalogue at https://models.dev/api.json, for every model that names
+# its entry there with `catalogue: <provider>/<model>`.
 #
-# The catalogue has no rate for a cache write that is kept for a long time. The two
-# long_cache_write rates of claude-haiku-5-5 are twice its input rate, at each context size.
-# With them, pricing the requests of two real Claude Code runs gives the cost Claude Code
-# reports for those runs, to five decimals.
+# The catalogue has no rate for a cache write that is kept for a long time. A
+# long_cache_write rate is set by hand and is not touched by the update: check it when the
+# input rate of its model changes. For claude-haiku-5-5 it is twice the input rate, at each
+# context size; with it, pricing the requests of real Claude Code runs gives the cost
+# Claude Code reports for them.
 #
 # A kind of token may be left out. A run that used tokens of that kind then has no cost from this table.
 #
 #   models:
 #     <model>:
+#       catalogue: <provider>/<model>
 #       input: ...
 #       output: ...
 #       cache_read: ...
@@ -22,8 +25,10 @@
 #       large_request:             the rates of a request above a context size
 #         above_context_tokens: ...
 #         input: ...
+as_of: '2026-12-14'
 models:
   claude-haiku-5-5:
+    catalogue: anthropic/claude-haiku-5-5
     input: 0.1
     output: 0.5
     cache_read: 0.01
@@ -37,6 +42,7 @@ models:
       cache_write: 0.625
       long_cache_write: 1.0
   gpt-5.6-luna:
+    catalogue: openai/gpt-5.6-luna
     input: 0.2
     output: 1.2
     cache_read: 0.02
@@ -48,6 +54,7 @@ models:
       cache_read: 0.04
       cache_write: 0.5
   opencode/deepseek-v4.1-flash-free:
+    catalogue: opencode/deepseek-v4.1-flash-free
     input: 0
     output: 0
     cache_read: 0

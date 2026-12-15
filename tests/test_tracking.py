@@ -44,6 +44,7 @@ def record(run_id: str, benchmark: str, outcome: Outcome, cost: float) -> RunRec
         cost_usd=0.02,
         cost_source="program",
         priced_cost_usd=cost,
+        prices_as_of="2026-12-01",
         reported_cost_usd=0.02,
         reference_touched=(),
         agent_report="Done.",
@@ -97,6 +98,7 @@ class TestLoadRecords:
             "effort": "high",
             "effort_requested": "high",
             "cost_source": "program",
+            "prices_as_of": "2026-12-01",
             "where": "local",
             "skills": "True",
         }

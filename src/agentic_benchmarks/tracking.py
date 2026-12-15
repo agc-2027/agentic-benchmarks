@@ -163,6 +163,7 @@ def _parameters(record: RunRecord) -> dict[str, object]:
         "effort": record.effort,
         "effort_requested": record.effort_requested,
         "cost_source": record.cost_source,
+        "prices_as_of": record.prices_as_of,
         "where": record.where,
         "skills": record.skills,
     }

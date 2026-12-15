@@ -5,6 +5,7 @@
     agentic-benchmarks run --plan PLAN.yaml
     agentic-benchmarks mlflow
     agentic-benchmarks selfcheck --program PROGRAM --model MODEL [--effort EFFORT]
+    agentic-benchmarks prices
 
 A pattern is a code name with * for any part, or "all". Runs go to the runs/ folder of the repository.
 The exit code of `run` is 0 only when every run passed.
@@ -17,12 +18,14 @@ import secrets
 import tempfile
 from collections import Counter
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from agentic_benchmarks.catalogue import Benchmark, CatalogueError, discover
-from agentic_benchmarks.cost import load_prices
+from agentic_benchmarks.cost import load_prices, prices_as_of
 from agentic_benchmarks.places import load_place
+from agentic_benchmarks.price_update import CATALOGUE, update_price_file
+from agentic_benchmarks.price_update import CatalogueError as PriceCatalogueError
 from agentic_benchmarks.plan import PlannedRun, load_plan
 from agentic_benchmarks.programs.base import AgentProgram
 from agentic_benchmarks.programs.claude_code import ClaudeCode
@@ -37,6 +40,7 @@ from agentic_benchmarks.tracking import load_records, store_address
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
 RUNS_FOLDER = "runs"
+PRICES_FILE = "prices.yaml"
 MLFLOW_FOLDER = "mlflow"
 DEFAULT_TIMEOUT_SECONDS = 3600
 SELFCHECK_TIMEOUT_SECONDS = 300
@@ -64,6 +68,10 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
 
     commands.add_parser("mlflow", help="load the run records into the MLflow store")
 
+    pricing = commands.add_parser("prices", help="bring the price table up to date with the model catalogue")
+    pricing.add_argument("--catalogue", default=CATALOGUE, help="address of the catalogue")
+    pricing.add_argument("--today", default=date.today().isoformat(), help="the day to write if a rate changed")
+
     checking = commands.add_parser("selfcheck", help="check that an agent program still gives the suite what it needs")
     checking.add_argument("--program", required=True, help=f"agent program: {', '.join(programs)}")
     checking.add_argument("--model", required=True)
@@ -78,6 +86,8 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
         return 0
     if args.command == "selfcheck":
         return _selfcheck(args, programs)
+    if args.command == "prices":
+        return _prices(args)
     try:
         benchmarks = discover(args.root)
         if args.command == "list":
@@ -85,6 +95,21 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
         return _run(args, benchmarks, programs)
     except (CatalogueError, SelectionError, PromptError) as error:
         raise SystemExit(str(error)) from error
+
+
+def _prices(args: argparse.Namespace) -> int:
+    path = args.root / PRICES_FILE
+    try:
+        changes, not_found = update_price_file(path, args.catalogue, args.today)
+    except PriceCatalogueError as error:
+        raise SystemExit(str(error)) from error
+    for change in changes:
+        print(change)
+    if not_found:
+        print(f"not in the catalogue, left as it is: {', '.join(not_found)}")
+    counted = f"{len(changes)} rate{'s' if len(changes) != 1 else ''} changed" if changes else "no rate changed"
+    print(f"{counted}, {PRICES_FILE} is as of {prices_as_of(path)}")
+    return 0
 
 
 def _selfcheck(args: argparse.Namespace, programs: Mapping[str, AgentProgram]) -> int:
@@ -132,7 +157,8 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
     settings = RunSettings(
         runs_folder=args.root / RUNS_FOLDER,
         timeout_seconds=args.timeout,
-        prices=load_prices(args.root / "prices.yaml"),
+        prices=load_prices(args.root / PRICES_FILE),
+        prices_as_of=prices_as_of(args.root / PRICES_FILE),
     )
     versions = {name: programs[name].version() for name in {run.program for run in planned}}
     outcomes: Counter[str] = Counter()

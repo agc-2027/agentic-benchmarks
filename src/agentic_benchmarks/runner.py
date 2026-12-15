@@ -57,6 +57,7 @@ class RunSettings:
     runs_folder: Path
     timeout_seconds: int  # wall-clock limit of the agent program
     prices: dict[str, Price]  # by model
+    prices_as_of: str  # the day the rates of the price table last changed
 
 
 def run_one(
@@ -138,6 +139,7 @@ def run_one(
         cost_usd=cost,
         cost_source=cost_source,
         priced_cost_usd=priced,
+        prices_as_of=settings.prices_as_of,
         reported_cost_usd=output.reported_cost_usd,
         reference_touched=touched,
         agent_report=unreadable if unreadable is not None else output.final_message,

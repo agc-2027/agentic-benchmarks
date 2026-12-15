@@ -87,6 +87,7 @@ class RunRecord:
     cost_usd: float  # the cost to use: the program's own figure when it gives one, else the one from the price table
     cost_source: str  # where cost_usd comes from: COST_FROM_PROGRAM, COST_FROM_PRICES or NAME_NOT_AVAILABLE
     priced_cost_usd: float  # each request priced from the price table; NOT_AVAILABLE without requests or without rates
+    prices_as_of: str  # the day the rates of that price table last changed, so a run can be priced again after they change
     reported_cost_usd: float  # the agent program's own figure, NOT_AVAILABLE when it reports none
     reference_touched: tuple[str, ...]  # reference paths found in the tool calls
     agent_report: str  # the agent's final message
