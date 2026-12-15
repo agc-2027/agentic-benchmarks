@@ -16,6 +16,7 @@ pixi run bench mlflow                                 # load the runs into MLflo
 pixi run mlflow-ui                                    # browse them at http://127.0.0.1:5000
 pixi run bench selfcheck --program codex --model <model>   # does this agent program still give what the suite needs?
 pixi run bench prices                                 # bring prices.yaml up to date
+pixi run bench versions                               # has every changed benchmark a higher version?
 pixi run test                                         # the tests of the suite
 ```
 
@@ -105,7 +106,8 @@ Code names form a hierarchy, so a pattern picks a group: `CMS_STAT_*`, `*STAT_*`
 | `validated` | the reference was produced and checked by a person |
 | `runnable` | validated, and every service it needs exists somewhere |
 
-The `version` goes up whenever the prompts, the reference, or what the check accepts change. Results of different versions are not compared.
+The `version` goes up whenever something that decides a result changes: the prompts, the inputs, the reference, the check, the benchmark's notes for a place, or the numbers under `checked`. Results of different versions are not compared.
+`pixi run bench versions` finds a benchmark that changed in one of those without a higher version, and a pull request that has one does not pass its checks.
 
 ### What counts as a pass
 
@@ -288,6 +290,7 @@ src/agentic_benchmarks/
 ├── price_update.py     brings the price table up to date with the model catalogue
 ├── tracking.py         loads the records into MLflow
 ├── selfcheck.py        checks that an agent program still gives the suite what it needs
+├── versioning.py       checks that a changed benchmark has a higher version
 └── cli.py              the command line
 ```
 
