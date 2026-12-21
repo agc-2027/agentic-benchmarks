@@ -272,7 +272,7 @@ A run with a tool call whose start is not available gets no trace.
 
 ### While a run happens
 
-With `--mlflow`, `run` writes each run to the store while it happens, and the record is not loaded again afterwards.
+With `--mlflow`, `run` writes each run to the store while it happens, and the record is not loaded again afterwards. It looks at the running agent every 2 seconds; `--mlflow-every <seconds>` sets another interval.
 
 | When | In MLflow |
 | --- | --- |

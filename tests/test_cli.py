@@ -12,6 +12,7 @@ from agentic_benchmarks.cli import main
 from agentic_benchmarks.programs.base import AgentProgram, ProgramOutput, RunRequest
 from agentic_benchmarks.programs.codex import Codex
 from agentic_benchmarks.record import Outcome, RunRecord
+from agentic_benchmarks.runner import RunSettings, run_one
 from agentic_benchmarks.tracking import store_address
 
 CAPTURED = Path(__file__).parent / "data" / "codex_exec.jsonl"
@@ -171,6 +172,35 @@ class TestRun:
         assert (run.info.status, run.data.tags["outcome"]) == ("FINISHED", "passed")
         assert main(["--root", str(root), "mlflow"]) == 0
         assert capsys.readouterr().out.splitlines()[0] == f"0 records loaded into {root / 'mlflow'}"
+
+    def test_mlflow_every_sets_the_seconds_between_two_looks_at_a_run(self, root, capsys, monkeypatch):
+        looked_every = []
+
+        def run_one_and_note(*args):
+            (settings,) = (given for given in args if isinstance(given, RunSettings))
+            looked_every.append(settings.watch_every_seconds)
+            return run_one(*args)
+
+        monkeypatch.setattr("agentic_benchmarks.cli.run_one", run_one_and_note)
+        run = ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--mlflow"]
+        assert main(run, programs={"stand-in": StandIn("4")}) == 0
+        assert main([*run, "--mlflow-every", "0.5"], programs={"stand-in": StandIn("4")}) == 0
+        assert looked_every == [2.0, 0.5]
+
+    @pytest.mark.parametrize("seconds", ["0", "-1"])
+    def test_mlflow_every_must_be_more_than_zero_seconds(self, root, seconds):
+        with pytest.raises(SystemExit, match=f"--mlflow-every must be more than 0 seconds, got {seconds}"):
+            main(
+                ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--mlflow", "--mlflow-every", seconds],
+                programs={"stand-in": StandIn("4")},
+            )
+
+    def test_mlflow_every_without_mlflow_is_refused(self, root):
+        with pytest.raises(SystemExit, match="--mlflow-every needs --mlflow"):
+            main(
+                ["--root", str(root), "run", "STAT_JAX_1", "--program", "stand-in", "--model", "model-a", "--mlflow-every", "5"],
+                programs={"stand-in": StandIn("4")},
+            )
 
     def test_run_goes_on_when_the_store_cannot_be_written(self, root, capsys):
         (root / "mlflow").write_text("a file where the store should be\n")
