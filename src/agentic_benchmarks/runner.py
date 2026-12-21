@@ -78,6 +78,10 @@ class RunWatcher(ABC):
         """All tool calls read from the output so far. A call that is still running has no duration."""
 
     @abstractmethod
+    def effort_found(self, effort: str) -> None:
+        """The agent program names the effort it uses. Told once, the first time it can be found."""
+
+    @abstractmethod
     def ended(self, record: RunRecord) -> None:
         """The run is over and its record is written."""
 
@@ -89,6 +93,9 @@ class NotWatched(RunWatcher):
         pass
 
     def progressed(self, tool_calls: tuple[ToolCall, ...]) -> None:
+        pass
+
+    def effort_found(self, effort: str) -> None:
         pass
 
     def ended(self, record: RunRecord) -> None:
@@ -134,7 +141,15 @@ def run_one(
         prompt=prompt, model=planned.model, skills=planned.skills, effort=planned.effort, mcp_servers=place.mcp_servers
     )
 
+    effort_told = False
+
     def so_far(printed: tuple[PrintedLine, ...]) -> None:
+        nonlocal effort_told
+        if not effort_told:
+            effort = program.effort_used(printed)
+            if effort != NAME_NOT_AVAILABLE:
+                effort_told = True
+                settings.watcher.effort_found(effort)
         try:
             settings.watcher.progressed(program.read_output(printed).tool_calls)
         except UnreadableOutput:

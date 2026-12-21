@@ -69,6 +69,7 @@ class Watching(RunWatcher):
     def __init__(self):
         self.begun_with: list[tuple] = []
         self.progress: list[tuple[tuple[str, bool], ...]] = []
+        self.efforts: list[str] = []
         self.ended_with: list[RunRecord] = []
 
     def begun(self, identifier, planned, started, prompt) -> None:
@@ -78,6 +79,9 @@ class Watching(RunWatcher):
         seen = tuple((call.tool, call.duration_seconds != -1.0) for call in tool_calls)
         if not self.progress or self.progress[-1] != seen:
             self.progress.append(seen)
+
+    def effort_found(self, effort) -> None:
+        self.efforts.append(effort)
 
     def ended(self, record) -> None:
         self.ended_with.append(record)
@@ -171,7 +175,28 @@ class TestRunOne:
         assert watcher.begun_with == [("20261214T090507Z-a1b2c3d4", "STAT_JAX_1", STARTED, "Write 2 + 2 into answer.txt.")]
         # first the call as running, then as finished; nothing before the program printed anything
         assert watcher.progress == [(("command_execution", False),), (("command_execution", True),)]
+        # the stand-in cannot say which effort it used
+        assert watcher.efforts == []
         assert watcher.ended_with == [record]
+
+    def test_watcher_is_told_the_effort_once_when_the_program_first_names_it(self, tmp_path, planned, settings):
+        class NamesItAfterTwoLines(StandIn):
+            def effort_used(self, lines) -> str:
+                return "medium" if len(lines) >= 2 else "not available"
+
+        body = (
+            "import json, time\n"
+            "for _ in range(3):\n"
+            "    print(json.dumps({'type': 'thread.started'}), flush=True)\n"
+            "    time.sleep(0.6)\n"
+            "print(json.dumps({'type': 'turn.completed', 'usage': {}}), flush=True)\n"
+        )
+        script = tmp_path / "stand_in.py"
+        script.write_text(body)
+        watcher = Watching()
+        watched = dataclasses.replace(settings, watcher=watcher, watch_every_seconds=0.2)
+        run(planned, NamesItAfterTwoLines(script), watched)
+        assert watcher.efforts == ["medium"]
 
     def test_tool_calls_are_timed_from_when_their_lines_arrive(self, tmp_path, planned, settings):
         started = {"type": "item.started", "item": {"id": "item_1", "type": "command_execution", "command": "sleep"}}

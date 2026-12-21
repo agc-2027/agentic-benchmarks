@@ -61,9 +61,18 @@ class TestLiveMlflow:
         run, traces = stored(tmp_path)
         assert watcher.failure is None
         assert run.info.status == "RUNNING"
-        # the effort used is not known before the end
+        # the effort used is not found yet
         assert run.info.run_name == "CMS_STAT_PYHF_1 · opencode · provider/model-a · not available · local · aaaaaaaa"
         assert traces == []
+        finish(watcher, runs)
+
+    def test_running_run_is_named_with_its_effort_once_that_is_found(self, tmp_path, planned, runs):
+        watcher = LiveMlflow(runs, tmp_path / "mlflow")
+        watcher.begun(RUN_ID, planned, BEGAN, "# Question\n")
+        watcher.effort_found("high")
+        run, _ = stored(tmp_path)
+        assert watcher.failure is None
+        assert (run.info.status, run.info.run_name) == ("RUNNING", "CMS_STAT_PYHF_1 · opencode · provider/model-a · high · local · aaaaaaaa")
         finish(watcher, runs)
 
     def test_each_tool_call_is_a_step_as_soon_as_it_finished(self, tmp_path, planned, runs):

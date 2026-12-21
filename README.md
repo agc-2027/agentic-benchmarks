@@ -277,6 +277,7 @@ With `--mlflow`, `run` writes each run to the store while it happens, and the re
 | When | In MLflow |
 | --- | --- |
 | the agent program starts | the run, with the status running |
+| the agent program names its effort, seconds after its start | the effort in the name of the run, where `not available` stood |
 | a tool call finished | its step in the trace, within a few seconds. A call that is still running has no step |
 | the run is over | its name with the effort used, parameters, metrics, files, and the trace closed |
 

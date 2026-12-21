@@ -207,6 +207,7 @@ class LiveMlflow(RunWatcher):
         self.store_folder = store_folder
         self.failure: str | None = None
         self._run: _RunInStore | None = None
+        self._named: Callable[[str], str] | None = None  # the name of the run, given its effort
         self._store_before: str | None = None
 
     def begun(self, identifier: str, planned: PlannedRun, started: datetime, prompt: str) -> None:
@@ -214,6 +215,9 @@ class LiveMlflow(RunWatcher):
 
     def progressed(self, tool_calls: tuple[ToolCall, ...]) -> None:
         self._try(lambda: self._add(tool_calls))
+
+    def effort_found(self, effort: str) -> None:
+        self._try(lambda: self._rename(effort))
 
     def ended(self, record: RunRecord) -> None:
         self._try(lambda: self._close(record))
@@ -231,14 +235,14 @@ class LiveMlflow(RunWatcher):
         mlflow.set_tracking_uri(address)
         benchmark = planned.benchmark.code
         token = identifier.rsplit("-", 1)[-1]
-        # The effort used is known at the end, when the run gets its name from its record.
-        name = " · ".join((benchmark, planned.program, planned.model, NAME_NOT_AVAILABLE, planned.place, token))
+        self._named = lambda effort: " · ".join((benchmark, planned.program, planned.model, effort, planned.place, token))
         self._run = _RunInStore(
             client,
             _experiment(client, self.store_folder, benchmark),
             identifier,
             benchmark,
-            name,
+            # The effort is named once the agent program's own record of the session has it.
+            self._named(NAME_NOT_AVAILABLE),
             planned.program,
             planned.model,
             started,
@@ -253,6 +257,11 @@ class LiveMlflow(RunWatcher):
         if all(call.started_seconds != NOT_AVAILABLE for call in tool_calls):
             self._run.add(tool_calls)
             mlflow.flush_trace_async_logging()
+
+    def _rename(self, effort: str) -> None:
+        if self._run is None or self._named is None:
+            return
+        self._run.client.update_run(self._run.run, name=self._named(effort))
 
     def _close(self, record: RunRecord) -> None:
         if self._run is None:
