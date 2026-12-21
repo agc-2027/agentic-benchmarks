@@ -12,6 +12,7 @@ pixi run bench list                                   # every benchmark: code na
 pixi run bench run CMS_STAT_PYHF_1 --program claude-code --model <model>
 pixi run bench run "CMS_STAT_*" --program opencode --model <provider/model> --effort high --repeats 5
 pixi run bench run --plan <plan>.yaml                 # every combination a plan file stands for
+pixi run bench run CMS_STAT_PYHF_1 --program codex --model <model> --mlflow    # and watch it in MLflow while it runs
 pixi run bench mlflow                                 # load the runs into MLflow
 pixi run mlflow-ui                                    # browse them at http://127.0.0.1:5000
 pixi run bench selfcheck --program codex --model <model>   # does this agent program still give what the suite needs?
@@ -269,6 +270,20 @@ The records in `runs/` are the source of truth. `pixi run bench mlflow` loads th
 
 A run with a tool call whose start is not available gets no trace.
 
+### While a run happens
+
+With `--mlflow`, `run` writes each run to the store while it happens, and the record is not loaded again afterwards. It looks at the running agent every 2 seconds; `--mlflow-every <seconds>` sets another interval.
+
+| When | In MLflow |
+| --- | --- |
+| the agent program starts | the run, with the status running |
+| the agent program names its effort, seconds after its start | the effort in the name of the run, where `not available` stood |
+| a tool call finished | its step in the trace, within a few seconds. A call that is still running has no step |
+| the run is over | its name with the effort used, parameters, metrics, files, and the trace closed |
+
+Until the run is over, its trace is among the traces of the experiment but is not linked to the run and has no tags.
+The record in `runs/` stays the source of truth. If the store cannot be written, the run goes on, `run` says so at the end, and `bench mlflow` loads the record.
+
 ## Prices
 
 [`prices.yaml`](prices.yaml) holds the rates of each model, in US dollars per million tokens, under the name the agent program reports for it.
@@ -292,7 +307,7 @@ src/agentic_benchmarks/
 ├── checking.py         compares the numbers of an answer with a reference, at the two levels
 ├── cost.py             prices the requests of a run
 ├── price_update.py     brings the price table up to date with the model catalogue
-├── tracking.py         loads the records into MLflow
+├── tracking.py         loads the records into MLflow, or writes a run there while it happens
 ├── selfcheck.py        checks that an agent program still gives the suite what it needs
 ├── versioning.py       checks that a change that decides a result came with a higher version
 └── cli.py              the command line

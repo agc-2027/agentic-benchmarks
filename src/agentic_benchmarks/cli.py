@@ -34,10 +34,10 @@ from agentic_benchmarks.programs.codex import Codex
 from agentic_benchmarks.programs.opencode import OpenCode
 from agentic_benchmarks.prompt import PromptError
 from agentic_benchmarks.record import Outcome
-from agentic_benchmarks.runner import RunSettings, run_one
+from agentic_benchmarks.runner import WATCH_EVERY_SECONDS, NotWatched, RunSettings, run_one
 from agentic_benchmarks.selection import SelectionError, select
 from agentic_benchmarks.selfcheck import self_check
-from agentic_benchmarks.tracking import load_records, store_address
+from agentic_benchmarks.tracking import LiveMlflow, load_records, store_address
 from agentic_benchmarks.versioning import changed_without_new_version, suite_version
 
 PROGRAMS: Mapping[str, AgentProgram] = {program.name: program for program in (ClaudeCode(), Codex(), OpenCode())}
@@ -67,6 +67,12 @@ def main(argv: list[str] | None = None, programs: Mapping[str, AgentProgram] = P
     running.add_argument("--repeats", type=int, default=1)
     running.add_argument("--no-skills", action="store_true", help="the agent may not use skills")
     running.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS, help="seconds one agent may run")
+    running.add_argument("--mlflow", action="store_true", help="write each run to the MLflow store while it runs")
+    running.add_argument(
+        "--mlflow-every",
+        type=float,
+        help=f"seconds between two looks at a running agent, with --mlflow (default: {WATCH_EVERY_SECONDS:g})",
+    )
 
     commands.add_parser("mlflow", help="load the run records into the MLflow store")
 
@@ -171,13 +177,21 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
         if name not in programs:
             raise SystemExit(f"unknown program '{name}', known: {', '.join(programs)}")
 
+    if args.mlflow_every is not None and not args.mlflow:
+        raise SystemExit("--mlflow-every needs --mlflow")
+    if args.mlflow_every is not None and args.mlflow_every <= 0:
+        raise SystemExit(f"--mlflow-every must be more than 0 seconds, got {args.mlflow_every:g}")
+
     rules = (args.root / "rules.md").read_text()
+    watcher = LiveMlflow(args.root / RUNS_FOLDER, args.root / MLFLOW_FOLDER) if args.mlflow else NotWatched()
     settings = RunSettings(
         runs_folder=args.root / RUNS_FOLDER,
         timeout_seconds=args.timeout,
         prices=load_prices(args.root / PRICES_FILE),
         prices_as_of=prices_as_of(args.root / PRICES_FILE),
         suite_version=suite_version(args.root),
+        watcher=watcher,
+        watch_every_seconds=WATCH_EVERY_SECONDS if args.mlflow_every is None else args.mlflow_every,
     )
     versions = {name: programs[name].version() for name in {run.program for run in planned}}
     outcomes: Counter[str] = Counter()
@@ -208,4 +222,6 @@ def _run(args: argparse.Namespace, benchmarks: list[Benchmark], programs: Mappin
     if close_only:
         summary += f"; {close_only} close without passing"
     print(f"{len(planned)} runs: {summary}")
+    if isinstance(watcher, LiveMlflow) and watcher.failure is not None:
+        print(f"not written to MLflow while running: {watcher.failure}")
     return 0 if set(outcomes) <= {Outcome.PASSED} else 1
